@@ -896,8 +896,8 @@ impl Brand {
 
     replace_once(
         rel,
-        "                <LinearLayout\\n                    android:id=\"@+id/batteryCard\"",
-        update_card + "                <LinearLayout\\n                    android:id=\"@+id/batteryCard\""
+        "                <LinearLayout\n                    android:id=\"@+id/batteryCard\"",
+        update_card + "                <LinearLayout\n                    android:id=\"@+id/batteryCard\""
     )
 
     # The ANC sheet follows the Nothing app's order: cancelling, transparency, off, adaptive.
@@ -974,10 +974,10 @@ impl Brand {
 
     # Visible update card: checks this app's GitHub releases, dismisses only the current version,
     # and launches the existing download/checksum/signature-verified installer.
-    update_import = "import android.os.Build\\n"
+    update_import = "import android.os.Build\n"
     if main.count(update_import) != 1:
         raise RuntimeError("MainActivity import insertion point not unique")
-    main = main.replace(update_import, update_import + "import android.content.SharedPreferences\\n")
+    # No extra imports are required for the update card.
 
     update_fields = '''    private var updateCardChecking = false
     private val updateCardPoll = object : Runnable {
