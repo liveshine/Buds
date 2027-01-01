@@ -175,23 +175,24 @@ def main():
     s = s.replace('private const val CHANNEL_ID = "QuickBuds_Update"',
                   'private const val CHANNEL_ID = "AirBuds7_Update"')
     # Verify release payload integrity and ensure an update is signed for this exact package.
-    signature_helpers = '''    private fun signerBytes(info: android.content.pm.PackageInfo?): ByteArray? {
-        if (info == null) return null
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val signing = info.signingInfo ?: return null
-            val signers = if (signing.hasMultipleSigners()) signing.apkContentsSigners
-                else signing.signingCertificateHistory
-            signers?.firstOrNull()?.toByteArray()
+    /**
+     * Returns hashes of the certificates that signed this exact APK. Use apkContentsSigners
+     * for both installed and archived packages: signingCertificateHistory can contain an
+     * older upload key after rotation and is not the identity of the APK being installed.
+     */
+    @Suppress("DEPRECATION")
+    private fun signerSha256(info: android.content.pm.PackageInfo?): Set<String> {
+        if (info == null) return emptySet()
+        val signers = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.signingInfo?.apkContentsSigners
         } else {
-            @Suppress("DEPRECATION")
-            info.signatures?.firstOrNull()?.toByteArray()
+            info.signatures
         }
-    }
-
-    private fun signerSha256(bytes: ByteArray?): String? {
-        if (bytes == null) return null
-        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
-        return digest.joinToString("") { "%02x".format(it) }
+        return signers.orEmpty().map { signature ->
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(signature.toByteArray())
+            digest.joinToString("") { "%02x".format(it) }
+        }.toSet()
     }
 
     @Suppress("DEPRECATION")
@@ -199,13 +200,13 @@ def main():
         android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
     else android.content.pm.PackageManager.GET_SIGNATURES
 
-    fun installedSigningSha256(context: Context): String? = runCatching {
-        signerSha256(signerBytes(context.packageManager.getPackageInfo(context.packageName, signingFlags())))
-    }.getOrNull()
+    fun installedSigningSha256(context: Context): Set<String> = runCatching {
+        signerSha256(context.packageManager.getPackageInfo(context.packageName, signingFlags()))
+    }.getOrDefault(emptySet())
 
-    fun archiveSigningSha256(context: Context, apk: File): String? = runCatching {
-        signerSha256(signerBytes(context.packageManager.getPackageArchiveInfo(apk.absolutePath, signingFlags())))
-    }.getOrNull()
+    fun archiveSigningSha256(context: Context, apk: File): Set<String> = runCatching {
+        signerSha256(context.packageManager.getPackageArchiveInfo(apk.absolutePath, signingFlags()))
+    }.getOrDefault(emptySet())
 
     fun archivePackageName(context: Context, apk: File): String? = runCatching {
         context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)?.packageName
@@ -260,10 +261,10 @@ def main():
             statusText.text = getString(R.string.update_failed, "APK is not an AirBuds 7 Control package")
             return
         }
-        val installedSigner = UpdateChecker.installedSigningSha256(this)
-        val incomingSigner = UpdateChecker.archiveSigningSha256(this, apk)
-        if (installedSigner.isNullOrBlank() || incomingSigner.isNullOrBlank() ||
-            !installedSigner.equals(incomingSigner, ignoreCase = true)) {
+        val installedSigners = UpdateChecker.installedSigningSha256(this)
+        val incomingSigners = UpdateChecker.archiveSigningSha256(this, apk)
+        if (installedSigners.isEmpty() || incomingSigners.isEmpty() ||
+            installedSigners != incomingSigners) {
             statusText.text = getString(R.string.update_failed, "APK signing key does not match this installation")
             return
         }
