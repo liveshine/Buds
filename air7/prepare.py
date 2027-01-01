@@ -121,12 +121,19 @@ def main():
     s = s.replace('private const val CHANNEL_ID = "QuickBuds_Update"',
                   'private const val CHANNEL_ID = "AirBuds7_Update"')
     # The AirBuds updater is enabled by default, like the upstream updater.
-    a, b = s.index("    fun fetch(beta: Boolean): Release {"), s.index("    /** The highest Android release", s.index("    fun fetch(beta: Boolean): Release {"))
+    # Replace upstream/Worker checks with Buds releases only.
     # Carry the release checksum with the matching APK so downloaded bytes can be verified.
     replace_once(root, rel,
                  "data class Release(val tag: String, val apkUrl: String?, val notes: String)",
                  "data class Release(val tag: String, val apkUrl: String?, val notes: String, val sha256: String? = null)")
     s = read(root, rel)
+    a, b = s.index("    fun fetch(beta: Boolean): Release {"), s.index("    /** The highest Android release", s.index("    fun fetch(beta: Boolean): Release {"))
+    s = s[:a] + '''    fun fetch(beta: Boolean): Release {
+        val releases = JSONArray(get(GITHUB, "application/vnd.github+json"))
+        return pick(releases, beta) ?: throw IllegalStateException("No AirBuds 7 Android release")
+    }
+
+''' + s[b:]
     s = s.replace("private const val KEY_ANNOUNCED =", "const val KEY_ANNOUNCED =")
     s = s.replace("private const val KEY_DIALOG_SHOWN =", "const val KEY_DIALOG_SHOWN =")
     a = s.index("    private fun release(json: JSONObject, beta: Boolean): Release? {")
