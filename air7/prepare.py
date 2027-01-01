@@ -80,7 +80,7 @@ def main():
     (root / "app/build.gradle.kts").write_text(g.replace(old, new), encoding="utf-8")
     replace_once(root, "settings.gradle.kts",
                  'rootProject.name = "QuickBuds"',
-                 'rootProject.name = "AirBuds 7 Control"')
+                 'rootProject.name = "Airbuds"')
 
     # Hide empty model groups in the manual picker.
     rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/ModelActivity.kt"
@@ -243,7 +243,7 @@ def main():
     # Rebrand translated UI resources. Keep original Kotlin packages/JNI names for compatibility.
     for p in (root / "app/src/main/res").glob("values*/strings.xml"):
         p.write_text(p.read_text(encoding="utf-8").replace("QuickBuds", "AirBuds 7"), encoding="utf-8")
-    set_string(root, "app_name", "AirBuds 7 Control")
+    set_string(root, "app_name", "Airbuds")
     set_string(root, "default_device_name", "realme Buds Air7")
     set_string(root, "about_tagline", "Control realme Buds Air7 directly over Bluetooth. No Realme Link app needed.")
     set_string(root, "about_license_body",
