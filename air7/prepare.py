@@ -98,15 +98,14 @@ def main():
                "        }\n")
     (root / rel).write_text(s[:start] + wrapped + s[end:], encoding="utf-8")
 
-    # Telemetry and auto-updates are opt-in. Keep the privacy switches available.
+    # Telemetry stays opt-in; automatic app updates are enabled by default.
     replace_once(root, "app/src/main/kotlin/com/spizganed/quickbuds/ui/UsagePing.kt",
                  "if (!prefs.getBoolean(KEY_ENABLED, true)) return",
                  "if (!prefs.getBoolean(KEY_ENABLED, false)) return")
     rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/PrivacyActivity.kt"
     s = read(root, rel).replace("prefs.getBoolean(UsagePing.KEY_ENABLED, true)",
                                 "prefs.getBoolean(UsagePing.KEY_ENABLED, false)")
-    s = s.replace("prefs.getBoolean(UpdateChecker.KEY_AUTO, true)",
-                  "prefs.getBoolean(UpdateChecker.KEY_AUTO, false)")
+    # Preserve the updater's default-on preference; users can disable it in Privacy & updates.
     (root / rel).write_text(s, encoding="utf-8")
 
     # The updater recognises only this app's namespaced release tags and assets.
@@ -118,11 +117,16 @@ def main():
         raise RuntimeError("Could not find upstream update URL")
     s = s.replace(old, f'    private const val GITHUB = "{RELEASES_API}"')
     s = s.replace("    /** Settings › App › Check for updates (default on). */",
-                  "    /** Settings › App › Check for updates (default off). */")
+                  "    /** Settings › App › Check for updates (default on). */")
     s = s.replace('private const val CHANNEL_ID = "QuickBuds_Update"',
                   'private const val CHANNEL_ID = "AirBuds7_Update"')
-    s = s.replace("getBoolean(KEY_AUTO, true)", "getBoolean(KEY_AUTO, false)")
+    # The AirBuds updater is enabled by default, like the upstream updater.
     a, b = s.index("    fun fetch(beta: Boolean): Release {"), s.index("    /** The highest Android release", s.index("    fun fetch(beta: Boolean): Release {"))
+    # Carry the release checksum with the matching APK so the updater can verify the downloaded bytes.
+    replace_once(root, rel,
+                 "data class Release(val tag: String, val apkUrl: String?, val notes: String)",
+                 "data class Release(val tag: String, val apkUrl: String?, val notes: String, val sha256: String?)")
+    s = read(root, rel)
     s = s[:a] + '''    fun fetch(beta: Boolean): Release {
         val releases = JSONArray(get(GITHUB, "application/vnd.github+json"))
         return pick(releases, beta) ?: throw IllegalStateException("No AirBuds 7 Android release")
@@ -147,6 +151,106 @@ def main():
     }
 
 ''' + s[b:]
+    # Verify release payload integrity and ensure an update is signed for this exact package.
+    signature_helpers = '''    private fun signerBytes(info: android.content.pm.PackageInfo?): ByteArray? {
+        if (info == null) return null
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signing = info.signingInfo ?: return null
+            val signers = if (signing.hasMultipleSigners()) signing.apkContentsSigners
+                else signing.signingCertificateHistory
+            signers?.firstOrNull()?.toByteArray()
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures?.firstOrNull()?.toByteArray()
+        }
+    }
+
+    private fun signerSha256(bytes: ByteArray?): String? {
+        if (bytes == null) return null
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    fun installedSigningSha256(context: Context): String? = runCatching {
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+            android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES else
+            @Suppress("DEPRECATION") android.content.pm.PackageManager.GET_SIGNATURES
+        signerSha256(signerBytes(context.packageManager.getPackageInfo(context.packageName, flags)))
+    }.getOrNull()
+
+    fun archiveSigningSha256(context: Context, apk: File): String? = runCatching {
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+            android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES else
+            @Suppress("DEPRECATION") android.content.pm.PackageManager.GET_SIGNATURES
+        signerSha256(signerBytes(context.packageManager.getPackageArchiveInfo(apk.absolutePath, flags)))
+    }.getOrNull()
+
+    fun archivePackageName(context: Context, apk: File): String? = runCatching {
+        context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)?.packageName
+    }.getOrNull()
+
+    fun verifySha256(file: File, expected: String): Boolean = runCatching {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count <= 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }.equals(expected, ignoreCase = true)
+    }.getOrDefault(false)
+
+'''
+    insert_at = "    /** On a cold start the last update's download (UpdateActivity, ~2.5 MB) is installed or abandoned: delete it. */"
+    if s.count(insert_at) != 1:
+        raise RuntimeError("Could not insert AirBuds update verification helpers")
+    s = s.replace(insert_at, signature_helpers + insert_at)
+    s = s.replace('"quickbuds-update.apk"', '"airbuds7-update.apk"')
+    (root / rel).write_text(s, encoding="utf-8")
+
+    # The downloaded APK must match the advertised checksum, package ID and currently installed signer.
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/UpdateActivity.kt"
+    s = read(root, rel)
+    s = s.replace('val out = File(cacheDir, "quickbuds-update.apk")',
+                  'val out = File(cacheDir, "airbuds7-update.apk")')
+    old_download = '''                UpdateChecker.download(url, out) { pct ->
+                    handler.post {
+                        if (pct < 0) return@post
+                        progress.isIndeterminate = false
+                        progress.progress = pct
+                        statusText.text = getString(R.string.update_downloading, pct)
+                    }
+                }'''
+    new_download = old_download + '''
+                val expectedSha = release?.sha256
+                    ?: throw IllegalStateException("The release has no SHA-256 checksum.")
+                if (!UpdateChecker.verifySha256(out, expectedSha)) {
+                    out.delete()
+                    throw IllegalStateException("Update checksum mismatch. Download cancelled.")
+                }'''
+    if s.count(old_download) != 1:
+        raise RuntimeError("Could not add the downloaded APK checksum check")
+    s = s.replace(old_download, new_download)
+    install_marker = '''        if (!packageManager.canRequestPackageInstalls()) {'''
+    install_check = '''        if (UpdateChecker.archivePackageName(this, apk) != packageName) {
+            statusText.text = getString(R.string.update_failed, "APK is not an AirBuds 7 Control package")
+            return
+        }
+        val installedSigner = UpdateChecker.installedSigningSha256(this)
+        val incomingSigner = UpdateChecker.archiveSigningSha256(this, apk)
+        if (installedSigner.isNullOrBlank() || incomingSigner.isNullOrBlank() ||
+            !installedSigner.equals(incomingSigner, ignoreCase = true)) {
+            statusText.text = getString(R.string.update_failed, "APK signing key does not match this installation")
+            return
+        }
+'''
+    if s.count(install_marker) != 1:
+        raise RuntimeError("Could not add the APK signing check")
+    s = s.replace(install_marker, install_check + install_marker)
+    (root / rel).write_text(s, encoding="utf-8")
+
     (root / rel).write_text(s, encoding="utf-8")
 
     # Rebrand translated UI resources. Keep original Kotlin packages/JNI names for compatibility.
@@ -184,7 +288,7 @@ def main():
 
     print("Prepared AirBuds 7-only app: realme Buds Air7 / 064812")
     print("Other earbud profiles excluded; Android controls, tests, widgets, tiles and notifications retained.")
-    print("Telemetry and automatic updates default to off.")
+    print("Telemetry defaults to off; Buds-only automatic update checks are enabled.")
 
 if __name__ == "__main__":
     main()
