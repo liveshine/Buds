@@ -78,7 +78,7 @@ jobs:
         working-directory: ${{ runner.temp }}/QuickBuds
         run: ./gradlew :app:lintDebug --no-daemon
 
-      - name: Build installable APK
+      - name: Build architecture-specific installable APKs
         working-directory: ${{ runner.temp }}/QuickBuds
         run: ./gradlew :app:assembleDebug --no-daemon
 
@@ -89,21 +89,24 @@ jobs:
           QB="$RUNNER_TEMP/QuickBuds"
           VERSION="$AIRBUDS_VERSION_NAME"
           mkdir -p "$GITHUB_WORKSPACE/out"
-          cp "$QB/app/build/outputs/apk/debug/app-debug.apk" \
-            "$GITHUB_WORKSPACE/out/AirBuds7-$VERSION.apk"
-          cd "$QB"
-          zip -qr "$GITHUB_WORKSPACE/out/AirBuds7-source-$VERSION.zip" . \
-            -x "./.git/*" "./.gradle/*" "./app/build/*" "./local/keys/*" \
-               "./app-signing.jks" "./app/src/main/jniLibs/*"
+          cp "$QB/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk" \
+            "$GITHUB_WORKSPACE/out/AirBuds7-$VERSION-arm64-v8a.apk"
+          cp "$QB/app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk" \
+            "$GITHUB_WORKSPACE/out/AirBuds7-$VERSION-armeabi-v7a.apk"
+          test -s "$GITHUB_WORKSPACE/out/AirBuds7-$VERSION-arm64-v8a.apk"
+          test -s "$GITHUB_WORKSPACE/out/AirBuds7-$VERSION-armeabi-v7a.apk"
           cd "$GITHUB_WORKSPACE/out"
-          sha256sum * > SHA256SUMS
-          APK_SHA256="$(sha256sum "AirBuds7-$VERSION.apk" | awk '{print $1}')"
+          sha256sum *.apk > SHA256SUMS
+          ARM64_SHA256="$(sha256sum "AirBuds7-$VERSION-arm64-v8a.apk" | awk '{print $1}')"
+          ARMV7_SHA256="$(sha256sum "AirBuds7-$VERSION-armeabi-v7a.apk" | awk '{print $1}')"
           {
             echo "AirBuds 7 Control $VERSION"
             echo
             echo "Dedicated realme Buds Air7 companion app."
+            echo "Install the APK matching your device architecture."
             echo
-            echo "SHA256=$APK_SHA256"
+            echo "SHA256_ARM64=$ARM64_SHA256"
+            echo "SHA256_ARMV7=$ARMV7_SHA256"
           } > release-notes.md
           ls -lh
 
@@ -115,7 +118,8 @@ jobs:
           set -euo pipefail
           VERSION="$AIRBUDS_VERSION_NAME"
           gh release create "airbuds7-v$VERSION" \
-            "out/AirBuds7-$VERSION.apk" \
+            "out/AirBuds7-$VERSION-arm64-v8a.apk" \
+            "out/AirBuds7-$VERSION-armeabi-v7a.apk" \
             "out/SHA256SUMS" \
             --title "AirBuds 7 Control $VERSION" \
             --notes-file out/release-notes.md \
