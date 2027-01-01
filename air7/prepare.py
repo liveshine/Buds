@@ -135,22 +135,25 @@ def main():
 ''' + s[b:]
     a = s.index("    private fun release(json: JSONObject, beta: Boolean): Release? {")
     b = s.index("    /** True when [remote]", a)
-    s = s[:a] + '''    private fun release(json: JSONObject, beta: Boolean): Release? {
+    s = s[:a] + `    private fun release(json: JSONObject, beta: Boolean): Release? {
         val releaseName = json.optString("name")
         val rawTag = json.optString("tag_name")
         if (!releaseName.startsWith("AirBuds 7 Control ") ||
             !rawTag.startsWith("airbuds7-v") || json.optBoolean("draft")) return null
         if (json.optBoolean("prerelease") && !beta) return null
         val tag = rawTag.removePrefix("airbuds7-")
+        val body = json.optString("body").takeIf { it != "null" }.orEmpty()
+        val sha = Regex("(?m)^SHA256=([A-Fa-f0-9]{64})\\s*$").find(body)
+            ?.groupValues?.getOrNull(1)?.lowercase() ?: return null
         val assets = json.optJSONArray("assets") ?: return null
         val apk = (0 until assets.length())
             .map { assets.getJSONObject(it).optString("browser_download_url") }
             .firstOrNull { it.endsWith(".apk", ignoreCase = true) }
             ?: return null
-        return Release(tag, apk, json.optString("body").takeIf { it != "null" }.orEmpty())
+        return Release(tag, apk, body, sha)
     }
 
-''' + s[b:]
+` + s[b:]
     # Verify release payload integrity and ensure an update is signed for this exact package.
     signature_helpers = '''    private fun signerBytes(info: android.content.pm.PackageInfo?): ByteArray? {
         if (info == null) return null
@@ -171,18 +174,17 @@ def main():
         return digest.joinToString("") { "%02x".format(it) }
     }
 
+    @Suppress("DEPRECATION")
+    private fun signingFlags(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+        android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+    else android.content.pm.PackageManager.GET_SIGNATURES
+
     fun installedSigningSha256(context: Context): String? = runCatching {
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
-            android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES else
-            @Suppress("DEPRECATION") android.content.pm.PackageManager.GET_SIGNATURES
-        signerSha256(signerBytes(context.packageManager.getPackageInfo(context.packageName, flags)))
+        signerSha256(signerBytes(context.packageManager.getPackageInfo(context.packageName, signingFlags())))
     }.getOrNull()
 
     fun archiveSigningSha256(context: Context, apk: File): String? = runCatching {
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
-            android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES else
-            @Suppress("DEPRECATION") android.content.pm.PackageManager.GET_SIGNATURES
-        signerSha256(signerBytes(context.packageManager.getPackageArchiveInfo(apk.absolutePath, flags)))
+        signerSha256(signerBytes(context.packageManager.getPackageArchiveInfo(apk.absolutePath, signingFlags())))
     }.getOrNull()
 
     fun archivePackageName(context: Context, apk: File): String? = runCatching {
