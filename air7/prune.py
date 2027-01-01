@@ -98,7 +98,7 @@ enum class Brand(val id: String) {
     rel = "app/src/main/kotlin/com/spizganed/quickbuds/protocol/ModelCatalog.kt"
     replace_section(
         rel,
-        "    /** The Soundcore models (\`soundcore\` in models.json):",
+        "    /** The Soundcore models (`soundcore` in models.json):",
         "    /** The high-quality codecs, best first, with the names the UI shows. */",
         '''    /** The connected Air7 model as (id, name), for diagnostics and reports. */
     fun reportModel(context: Context): Pair<String, String>? = current(context)?.let { it.id to it.name }
@@ -122,6 +122,7 @@ enum class Brand(val id: String) {
         "ModelCatalog.setManual(this, null)"
     )
     model_ui = model_ui.replace("                    Soundcore.setManual(this, null)\n", "")
+    write(rel, model_ui)
     replace_section(
         rel,
         "        for ((brand, label) in listOf(",
