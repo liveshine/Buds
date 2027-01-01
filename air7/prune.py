@@ -59,6 +59,23 @@ def main() -> None:
         "            isMinifyEnabled = true\n            isShrinkResources = true"
     ))
 
+    # Produce device-specific APKs so each download contains only one native Bluetooth library.
+    gradle = read("app/build.gradle.kts")
+    gradle_marker = "    // buildConfig is NOT enabled, deliberately."
+    if gradle.count(gradle_marker) != 1:
+        raise RuntimeError("Could not find the Android Gradle ABI split insertion point")
+    split_block = """    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
+    }
+
+"""
+    write("app/build.gradle.kts", gradle.replace(gradle_marker, split_block + gradle_marker))
+
     rel = "app/proguard-rules.pro"
     rules = read(rel)
     jni_rule = "-keep class com.spizganed.quickbuds.protocol.RustDriver { *; }"
