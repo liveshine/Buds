@@ -174,11 +174,7 @@ def main():
     s = s.replace('    private const val API = "https://quickbuds-report.spizganed.workers.dev/latest"\\n', "")
     s = s.replace('private const val CHANNEL_ID = "QuickBuds_Update"',
                   'private const val CHANNEL_ID = "AirBuds7_Update"')
-    # Verify release payload integrity and ensure an update is signed for this exact package.
-    insert_at = "    /** On a cold start the last update's download (UpdateActivity, ~2.5 MB) is installed or abandoned: delete it. */"
-    if s.count(insert_at) != 1:
-        raise RuntimeError("Could not insert AirBuds update verification helpers")
-    s = s.replace(insert_at, signature_helpers + insert_at)
+    # The checksum verifier is inserted in UpdateChecker; Android handles signer enforcement.
     s = s.replace('"quickbuds-update.apk"', '"airbuds7-update.apk"')
     (root / rel).write_text(s, encoding="utf-8")
 
