@@ -68,7 +68,7 @@ def main() -> None:
     # Remove the unused Soundcore-name helper left behind by the pairing filter.
     rel = "app/src/main/kotlin/com/spizganed/quickbuds/bluetooth/BudsDevice.kt"
     device_source = read(rel)
-    start = "    /**\\n     * A Soundcore device counts as the buds only with the name of a model the driver knows"
+    start = "    /**\n     * A Soundcore device counts as the buds only with the name of a model the driver knows"
     end = "    fun remember(context: Context, device: BluetoothDevice) {"
     if device_source.count(start) != 1 or device_source.count(end) != 1:
         raise RuntimeError("BudsDevice.kt: Soundcore-only helper markers not found")
