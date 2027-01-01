@@ -146,18 +146,34 @@ def main():
         if (json.optBoolean("prerelease") && !beta) return null
         val tag = rawTag.removePrefix("airbuds7-")
         val body = json.optString("body").takeIf { it != "null" }.orEmpty()
-        val sha = Regex("(?m)^SHA256=([A-Fa-f0-9]{64})\\s*$").find(body)
+        val selectedAbi = when {
+            Build.SUPPORTED_ABIS.contains("arm64-v8a") -> "arm64-v8a"
+            Build.SUPPORTED_ABIS.contains("armeabi-v7a") -> "armeabi-v7a"
+            else -> return null
+        }
+        val checksumKey = if (selectedAbi == "arm64-v8a") "SHA256_ARM64" else "SHA256_ARMV7"
+        val sha = Regex("(?m)^$checksumKey=([A-Fa-f0-9]{64})\\\\s*$").find(body)
             ?.groupValues?.getOrNull(1)?.lowercase() ?: return null
         val assets = json.optJSONArray("assets") ?: return null
+        val suffix = "-$selectedAbi.apk"
         val apk = (0 until assets.length())
             .map { assets.getJSONObject(it).optString("browser_download_url") }
-            .firstOrNull { it.endsWith(".apk", ignoreCase = true) }
+            .firstOrNull { it.endsWith(suffix, ignoreCase = true) }
             ?: return null
         return Release(tag, apk, body, sha)
     }
 
 """
     s = s[:a] + replacement + s[b:]
+    # The previous replacement block re-reads UpdateChecker.kt after changing it. Re-apply
+    # all app-specific release settings to the final in-memory source before writing it.
+    old_url = '    private const val GITHUB = "https://api.github.com/repos/spizganed/QuickBuds/releases?per_page=30"'
+    if s.count(old_url) != 1:
+        raise RuntimeError("Could not replace the final upstream release URL")
+    s = s.replace(old_url, f'    private const val GITHUB = "{RELEASES_API}"')
+    s = s.replace('    private const val API = "https://quickbuds-report.spizganed.workers.dev/latest"\\n', "")
+    s = s.replace('private const val CHANNEL_ID = "QuickBuds_Update"',
+                  'private const val CHANNEL_ID = "AirBuds7_Update"')
     # Verify release payload integrity and ensure an update is signed for this exact package.
     signature_helpers = '''    private fun signerBytes(info: android.content.pm.PackageInfo?): ByteArray? {
         if (info == null) return null
