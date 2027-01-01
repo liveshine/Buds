@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: airbuds7-${{ github.ref }}
@@ -97,7 +97,29 @@ jobs:
                "./app-signing.jks" "./app/src/main/jniLibs/*"
           cd "$GITHUB_WORKSPACE/out"
           sha256sum * > SHA256SUMS
+          APK_SHA256="$(sha256sum "AirBuds7-$VERSION.apk" | awk '{print $1}')"
+          {
+            echo "AirBuds 7 Control $VERSION"
+            echo
+            echo "Dedicated realme Buds Air7 companion app."
+            echo
+            echo "SHA256=$APK_SHA256"
+          } > release-notes.md
           ls -lh
+
+      - name: Publish a Buds-only release for in-app updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$AIRBUDS_VERSION_NAME"
+          gh release create "airbuds7-v$VERSION" \
+            "out/AirBuds7-$VERSION.apk" \
+            "out/SHA256SUMS" \
+            --title "AirBuds 7 Control $VERSION" \
+            --notes-file out/release-notes.md \
+            --latest
 
       - uses: actions/upload-artifact@v4
         with:
