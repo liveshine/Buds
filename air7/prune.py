@@ -930,8 +930,7 @@ impl Brand {
     new_segments = '''        val ANC_SEGMENTS = listOf(
             Triple("ANC", R.string.anc_seg_anc, R.drawable.ic_mode_anc_medium),
             Triple("Transparency", R.string.anc_seg_trans, R.drawable.ic_transparency),
-            Triple("Off", R.string.anc_seg_off, R.drawable.ic_noise_off),
-            Triple("Adaptive", R.string.anc_seg_adapt, R.drawable.ic_adaptive)
+            Triple("Off", R.string.anc_seg_off, R.drawable.ic_noise_off)
         )'''
     if main.count(old_segments) != 1:
         raise RuntimeError("Could not locate the current ANC segment order")
