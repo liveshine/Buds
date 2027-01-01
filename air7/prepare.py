@@ -64,9 +64,6 @@ def main():
     if device_source.count(old_detection) != 1:
         raise RuntimeError("Could not find the upstream paired-device discovery function")
     device_source = device_source.replace(old_detection, new_detection)
-    device_source = device_source.replace(
-        "import com.spizganed.quickbuds.protocol.Brand\\n", ""
-    )
     (root / device_rel).write_text(device_source, encoding="utf-8")
 
     # Distinct package, app version, and display name.
