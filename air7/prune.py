@@ -398,6 +398,501 @@ impl Brand {
     driver = driver[:first] + replacement + driver[last:]
     write(rel, driver)
 
+
+    # Nothing Buds mobile presentation: retain the existing service, state store and
+    # feature rows, but replace the inherited QuickBuds home layout.
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/ThemeRes.kt"
+    theme = read(rel)
+    theme = theme.replace(
+        'getBoolean(KEY_NOTHING, false)',
+        'getBoolean(KEY_NOTHING, true)'
+    )
+    if 'getBoolean(KEY_NOTHING, true)' not in theme:
+        raise RuntimeError("Could not make the Nothing dot-matrix style the default")
+    write(rel, theme)
+
+    write("app/src/main/res/drawable/ic_menu_nothing.xml", '''<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M3,6 L21,6 M3,12 L21,12 M3,18 L21,18"
+        android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7"
+        android:strokeLineCap="square" />
+</vector>
+''')
+    write("app/src/main/res/drawable/nothing_outline_pill.xml", '''<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#FF080808" />
+    <stroke android:width="1dp" android:color="#FF393939" />
+    <corners android:radius="32dp" />
+</shape>
+''')
+    write("app/src/main/res/drawable/nothing_sheet_bg.xml", '''<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#FF19191B" />
+    <corners android:topLeftRadius="28dp" android:topRightRadius="28dp"
+        android:bottomLeftRadius="0dp" android:bottomRightRadius="0dp" />
+</shape>
+''')
+
+    write("app/src/main/res/layout/activity_main.xml", '''<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mainLayout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#FF000000">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="54dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp">
+
+        <ImageButton
+            android:id="@+id/btnModel"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/model_title"
+            android:padding="9dp"
+            android:src="@drawable/ic_menu_nothing"
+            android:tint="#FFFFFFFF" />
+
+        <TextView
+            android:id="@+id/headerTitle"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:fontFamily="@font/doto"
+            android:text="BUDS AIR 7"
+            android:textColor="#FFFFFFFF"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.07" />
+
+        <ImageButton
+            android:id="@+id/btnDevTools"
+            android:layout_width="1dp"
+            android:layout_height="1dp"
+            android:visibility="gone"
+            android:contentDescription="@string/action_dev_tools" />
+
+        <ImageButton
+            android:id="@+id/btnSettings"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/action_settings"
+            android:padding="9dp"
+            android:src="@drawable/ic_settings_cog"
+            android:tint="#FFFFFFFF" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/contentRoot"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <com.spizganed.quickbuds.ui.FadingScrollView
+            android:id="@+id/mainScroll"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/tiles"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="20dp"
+                android:paddingEnd="20dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="28dp">
+
+                <LinearLayout
+                    android:id="@+id/batteryCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:gravity="center_horizontal"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="BATTERY"
+                        android:fontFamily="@font/doto"
+                        android:textColor="#FF777777"
+                        android:textSize="11sp"
+                        android:letterSpacing="0.12"
+                        android:layout_marginBottom="4dp" />
+
+                    <FrameLayout
+                        android:id="@+id/statusSlot"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="170dp" />
+
+                    <TextView
+                        android:id="@+id/deviceNameText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:fontFamily="@font/doto"
+                        android:text="@string/default_device_name"
+                        android:textColor="#FFAAAAAA"
+                        android:textSize="12sp"
+                        android:letterSpacing="0.04"
+                        android:visibility="invisible"
+                        android:layout_marginTop="2dp" />
+
+                    <LinearLayout
+                        android:id="@+id/connPill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="38dp"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/nothing_outline_pill"
+                        android:gravity="center"
+                        android:orientation="horizontal"
+                        android:paddingStart="18dp"
+                        android:paddingEnd="18dp"
+                        android:clickable="true"
+                        android:focusable="true">
+
+                        <ImageView
+                            android:id="@+id/connDot"
+                            android:layout_width="9dp"
+                            android:layout_height="9dp"
+                            android:src="@drawable/ic_status_dot_empty"
+                            android:contentDescription="@string/conn_status_desc" />
+
+                        <TextView
+                            android:id="@+id/connText"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="9dp"
+                            android:fontFamily="@font/doto"
+                            android:text="@string/conn_off"
+                            android:textColor="#FFAAAAAA"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btnEqualizer"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/nothing_outline_pill"
+                        android:gravity="center"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="@font/doto"
+                        android:text="EQUALISER"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="12sp"
+                        android:letterSpacing="0.05" />
+
+                    <TextView
+                        android:id="@+id/btnControls"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/nothing_outline_pill"
+                        android:gravity="center"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="@font/doto"
+                        android:text="CONTROLS"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="12sp"
+                        android:letterSpacing="0.05" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/btnNoiseControl"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/nothing_outline_pill"
+                    android:gravity="center"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="@font/doto"
+                    android:text="◉   NOISE CONTROL"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="13sp"
+                    android:letterSpacing="0.05" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:gravity="center"
+                    android:fontFamily="@font/doto"
+                    android:text="REALME BUDS AIR 7"
+                    android:textColor="#FF555555"
+                    android:textSize="10sp"
+                    android:letterSpacing="0.12" />
+            </LinearLayout>
+        </com.spizganed.quickbuds.ui.FadingScrollView>
+
+        <FrameLayout
+            android:id="@+id/controlsPanel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#FF000000"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btnControlsBack"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:gravity="center"
+                        android:fontFamily="sans-serif"
+                        android:text="‹"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="36sp"
+                        android:clickable="true"
+                        android:focusable="true" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:fontFamily="@font/doto"
+                        android:text="CONTROLS"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="17sp"
+                        android:letterSpacing="0.08" />
+
+                    <View
+                        android:layout_width="44dp"
+                        android:layout_height="1dp" />
+                </LinearLayout>
+
+                <ScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:fillViewport="true"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/featureList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="32dp" />
+                </ScrollView>
+            </LinearLayout>
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/noiseSheet"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <View
+                android:id="@+id/noiseScrim"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#AA000000"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
+                android:background="@drawable/nothing_sheet_bg"
+                android:orientation="vertical"
+                android:paddingStart="22dp"
+                android:paddingEnd="22dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="26dp">
+
+                <View
+                    android:layout_width="36dp"
+                    android:layout_height="4dp"
+                    android:layout_gravity="center"
+                    android:background="#FF666666" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/doto"
+                        android:text="NOISE CONTROL"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="16sp"
+                        android:letterSpacing="0.05" />
+
+                    <TextView
+                        android:id="@+id/btnNoiseClose"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:gravity="center"
+                        android:fontFamily="sans-serif-light"
+                        android:text="×"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="28sp"
+                        android:clickable="true"
+                        android:focusable="true" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:fontFamily="@font/doto"
+                    android:text="Choose your listening mode"
+                    android:textColor="#FF888888"
+                    android:textSize="11sp" />
+
+                <LinearLayout
+                    android:id="@+id/ancRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="10dp">
+
+                    <FrameLayout
+                        android:id="@+id/ancSlot"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/btnAdvancedNoise"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/nothing_outline_pill"
+                    android:gravity="center"
+                    android:fontFamily="@font/doto"
+                    android:text="MORE SOUND CONTROLS"
+                    android:textColor="#FFCCCCCC"
+                    android:textSize="11sp"
+                    android:clickable="true"
+                    android:focusable="true" />
+            </LinearLayout>
+        </FrameLayout>
+    </FrameLayout>
+</LinearLayout>
+''')
+
+    # The ANC sheet follows the Nothing app's order: cancelling, transparency, off, adaptive.
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/MainActivity.kt"
+    main = read(rel)
+    old_segments = '''        val ANC_SEGMENTS = listOf(
+            Triple("Off", R.string.anc_seg_off, R.drawable.ic_noise_off),
+            Triple("ANC", R.string.anc_seg_anc, R.drawable.ic_mode_anc_medium),
+            Triple("Adaptive", R.string.anc_seg_adapt, R.drawable.ic_adaptive),
+            Triple("Transparency", R.string.anc_seg_trans, R.drawable.ic_transparency)
+        )'''
+    new_segments = '''        val ANC_SEGMENTS = listOf(
+            Triple("ANC", R.string.anc_seg_anc, R.drawable.ic_mode_anc_medium),
+            Triple("Transparency", R.string.anc_seg_trans, R.drawable.ic_transparency),
+            Triple("Off", R.string.anc_seg_off, R.drawable.ic_noise_off),
+            Triple("Adaptive", R.string.anc_seg_adapt, R.drawable.ic_adaptive)
+        )'''
+    if main.count(old_segments) != 1:
+        raise RuntimeError("Could not locate the current ANC segment order")
+    main = main.replace(old_segments, new_segments)
+
+    # Wire the new surface to the existing real controls and their existing screen.
+    marker = "        val initial = WidgetStateStore.read(this)"
+    handlers = '''        findViewById<View>(R.id.btnEqualizer).setOnClickListener {
+            startActivity(Intent(this, EqActivity::class.java))
+        }
+        val controlsPanel = findViewById<View>(R.id.controlsPanel)
+        val noiseSheet = findViewById<View>(R.id.noiseSheet)
+        findViewById<View>(R.id.btnControls).setOnClickListener {
+            controlsPanel.visibility = View.VISIBLE
+        }
+        findViewById<View>(R.id.btnControlsBack).setOnClickListener {
+            controlsPanel.visibility = View.GONE
+        }
+        findViewById<View>(R.id.btnNoiseControl).setOnClickListener {
+            noiseSheet.visibility = View.VISIBLE
+        }
+        findViewById<View>(R.id.btnNoiseClose).setOnClickListener {
+            noiseSheet.visibility = View.GONE
+        }
+        findViewById<View>(R.id.noiseScrim).setOnClickListener {
+            noiseSheet.visibility = View.GONE
+        }
+        findViewById<View>(R.id.btnAdvancedNoise).setOnClickListener {
+            noiseSheet.visibility = View.GONE
+            controlsPanel.visibility = View.VISIBLE
+        }
+
+'''
+    if main.count(marker) != 1:
+        raise RuntimeError("Could not find the MainActivity initialization insertion point")
+    main = main.replace(marker, handlers + marker)
+    back_marker = "    override fun onDestroy() {"
+    back_handler = '''    @Deprecated("Use the in-app back controls")
+    override fun onBackPressed() {
+        val noise = findViewById<View>(R.id.noiseSheet)
+        if (noise?.visibility == View.VISIBLE) {
+            noise.visibility = View.GONE
+            return
+        }
+        val controls = findViewById<View>(R.id.controlsPanel)
+        if (controls?.visibility == View.VISIBLE) {
+            controls.visibility = View.GONE
+            return
+        }
+        super.onBackPressed()
+    }
+
+'''
+    if main.count(back_marker) != 1:
+        raise RuntimeError("Could not locate MainActivity.onDestroy")
+    main = main.replace(back_marker, back_handler + back_marker)
+    write(rel, main)
+
     print("Air7 pruning complete: OPPO/realme driver retained; Soundcore/Samsung paths removed from Android runtime build.")
     print("R8 minification/resource shrinking enabled; Rust JNI methods are explicitly kept.")
 
