@@ -1,0 +1,169 @@
+name: Build AirBuds 7 Control
+
+on:
+  push:
+    branches:
+      - airbuds7-control
+    paths:
+      - "air7/**"
+      - ".github/workflows/build-airbuds7.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: airbuds7-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Test and build AirBuds 7 APK
+    runs-on: ubuntu-24.04
+    env:
+      WIDGETS_KEYSTORE_PASSWORD: ${{ secrets.WIDGETS_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Set app version
+        shell: bash
+        run: |
+          VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          echo "AIRBUDS_VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "AirBuds 7 version: ${VERSION_NAME}"
+
+      - name: Fetch pinned QuickBuds source and prepare the Air7-only app
+        shell: bash
+        run: |
+          set -euo pipefail
+          QB="$RUNNER_TEMP/QuickBuds"
+          mkdir -p "$QB"
+          git -C "$QB" init
+          git -C "$QB" remote add origin https://github.com/spizganed/QuickBuds.git
+          git -C "$QB" fetch --depth=1 origin 55cf5122086af59b6edc53b8bb29be1e088d6a5e
+          git -C "$QB" checkout --detach FETCH_HEAD
+          python3 "$GITHUB_WORKSPACE/air7/prepare.py" "$QB"
+
+      - name: Restore the persistent Android signing key
+        if: env.WIDGETS_KEYSTORE_PASSWORD != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          ENCRYPTED="$GITHUB_WORKSPACE/signing/widget-studio-signing.p12.enc.b64"
+          if [ ! -s "$ENCRYPTED" ]; then
+            echo "::error::The repository signing file is missing."
+            exit 1
+          fi
+          base64 --decode "$ENCRYPTED" > "$RUNNER_TEMP/widget-studio-signing.p12.enc"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 250000 \
+            -in "$RUNNER_TEMP/widget-studio-signing.p12.enc" \
+            -out "$RUNNER_TEMP/widget-studio-signing.p12" \
+            -pass env:WIDGETS_KEYSTORE_PASSWORD
+          FINGERPRINT="$(keytool -list -v -keystore "$RUNNER_TEMP/widget-studio-signing.p12" \
+            -storetype PKCS12 -alias widgetstudio -storepass "$WIDGETS_KEYSTORE_PASSWORD" \
+            | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//' | tr -d ':' | tr 'A-F' 'a-f')"
+          EXPECTED="78585d643e2751c6c332b93401a9c0d3987426c02bf1dca79560950a8576fa05"
+          if [ "$FINGERPRINT" != "$EXPECTED" ]; then
+            echo "::error::Signing certificate mismatch; refusing to publish an APK that could break updates."
+            exit 1
+          fi
+          QB="$RUNNER_TEMP/QuickBuds"
+          keytool -importkeystore -noprompt \
+            -srckeystore "$RUNNER_TEMP/widget-studio-signing.p12" -srcstoretype PKCS12 \
+            -srcstorepass "$WIDGETS_KEYSTORE_PASSWORD" -srcalias widgetstudio \
+            -srckeypass "$WIDGETS_KEYSTORE_PASSWORD" \
+            -destkeystore "$QB/app-signing.jks" -deststoretype JKS \
+            -deststorepass "$WIDGETS_KEYSTORE_PASSWORD" -destalias widgetstudio \
+            -destkeypass "$WIDGETS_KEYSTORE_PASSWORD"
+          mkdir -p "$QB/local/keys"
+          printf '%s\n' \
+            'storeFile=app-signing.jks' \
+            "storePassword=$WIDGETS_KEYSTORE_PASSWORD" \
+            'keyAlias=widgetstudio' \
+            "keyPassword=$WIDGETS_KEYSTORE_PASSWORD" \
+            > "$QB/local/keys/keystore.properties"
+          echo "Persistent signing certificate verified."
+
+      - name: Build Rust Bluetooth engine for Android
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --version "^3" --locked
+          cd "$RUNNER_TEMP/QuickBuds/core-jni"
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
+            -o ../app/src/main/jniLibs build --release
+
+      - name: Run Android unit tests and lint
+        working-directory: ${{ runner.temp }}/QuickBuds
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug --no-daemon
+
+      - name: Build signed release APK
+        if: env.WIDGETS_KEYSTORE_PASSWORD != ''
+        working-directory: ${{ runner.temp }}/QuickBuds
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Build debug APK (fallback when signing secret is unavailable)
+        if: env.WIDGETS_KEYSTORE_PASSWORD == ''
+        working-directory: ${{ runner.temp }}/QuickBuds
+        run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Prepare APK and complete modified source archive
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          QB="$RUNNER_TEMP/QuickBuds"
+          VERSION="$AIRBUDS_VERSION_NAME"
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          if [ -n "$WIDGETS_KEYSTORE_PASSWORD" ]; then
+            APK="$QB/app/build/outputs/apk/release/app-release.apk"
+            cp "$APK" "$GITHUB_WORKSPACE/out/AirBuds7-$VERSION.apk"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            APK="$QB/app/build/outputs/apk/debug/app-debug.apk"
+            cp "$APK" "$GITHUB_WORKSPACE/out/AirBuds7-$VERSION-DEBUG.apk"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No persistent signing secret was available. This debug APK may not update an earlier CI build in place."
+          fi
+          cd "$QB"
+          zip -qr "$GITHUB_WORKSPACE/out/AirBuds7-source-$VERSION.zip" . \
+            -x "./.git/*" "./.gradle/*" "./app/build/*" "./local/keys/*" \
+               "./app-signing.jks" "./app/src/main/jniLibs/*"
+          cd "$GITHUB_WORKSPACE/out"
+          sha256sum * > SHA256SUMS
+          ls -lh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: airbuds7-${{ env.AIRBUDS_VERSION_NAME }}
+          path: out/*
+          retention-days: 30
+
+      - name: Publish AirBuds 7 release
+        if: steps.package.outputs.signed == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: airbuds7-v${{ env.AIRBUDS_VERSION_NAME }}
+          name: AirBuds 7 Control ${{ env.AIRBUDS_VERSION_NAME }}
+          target_commitish: airbuds7-control
+          make_latest: false
+          prerelease: false
+          body: |
+            Dedicated Android companion app for realme Buds Air7 (product ID 064812).
+
+            - Built from QuickBuds commit 55cf5122086af59b6edc53b8bb29be1e088d6a5e.
+            - All non-Air7 model profiles are excluded.
+            - APK is signed with the persistent repository signing certificate.
+            - Full modified source archive and SHA256SUMS are attached.
+          files: |
+            out/AirBuds7-${{ env.AIRBUDS_VERSION_NAME }}.apk
+            out/AirBuds7-source-${{ env.AIRBUDS_VERSION_NAME }}.zip
+            out/SHA256SUMS
