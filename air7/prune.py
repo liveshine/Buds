@@ -44,6 +44,7 @@ def main() -> None:
         '    buildTypes {\n        getByName("release") {',
         '''    buildTypes {
         getByName("debug") {
+            isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -63,6 +64,18 @@ def main() -> None:
     jni_rule = "-keep class com.spizganed.quickbuds.protocol.RustDriver { *; }"
     if jni_rule not in rules:
         write(rel, rules + "\n# JNI exports are resolved by their exact JVM class and method names.\n" + jni_rule + "\n")
+
+    # Remove the unused Soundcore-name helper left behind by the pairing filter.
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/bluetooth/BudsDevice.kt"
+    device_source = read(rel)
+    start = "    /**\\n     * A Soundcore device counts as the buds only with the name of a model the driver knows"
+    end = "    fun remember(context: Context, device: BluetoothDevice) {"
+    if device_source.count(start) != 1 or device_source.count(end) != 1:
+        raise RuntimeError("BudsDevice.kt: Soundcore-only helper markers not found")
+    first = device_source.index(start)
+    last = device_source.index(end, first)
+    device_source = device_source[:first] + device_source[last:]
+    write(rel, device_source)
 
     # This derivative has one supported protocol family: OPPO/realme.
     write("app/src/main/kotlin/com/spizganed/quickbuds/protocol/Brand.kt", '''package com.spizganed.quickbuds.protocol
@@ -364,8 +377,6 @@ impl Brand {
     pub fn from_id(id: &str) -> Option<Brand> { (id == "oppo").then_some(Brand::Oppo) }
 
     fn owns(self, uuid: u128) -> bool { OPPO_SERVICES.contains(&uuid) }
-
-    fn named(self, _name: &str) -> bool { false }
 
     pub fn detect(services: &[u128], _name: &str) -> Option<Brand> {
         Self::ALL.into_iter().find(|brand| services.iter().any(|&uuid| brand.owns(uuid)))
