@@ -1090,13 +1090,13 @@ impl Brand {
     replace_once(
         rel,
         "        ThemeRes.select(this)\n\n        super.onCreate(savedInstanceState)",
-        """        // One-time visual migration: use the clean Nothing-style sans-serif UI while
+        """        // One-time visual migration: use the Nothing OS Doto dot-matrix visual system while
         // preserving the user's selected OLED/colour palette and accent.
         val air7Look = getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE)
-        if (!air7Look.getBoolean("air7NothingUiV2", false)) {
-            air7Look.edit().putBoolean("styleNothing", false)
+        if (!air7Look.getBoolean("air7NothingUiV3", false)) {
+            air7Look.edit().putBoolean("styleNothing", true)
                 .putBoolean("styleGlass", false)
-                .putBoolean("air7NothingUiV2", true).apply()
+                .putBoolean("air7NothingUiV3", true).apply()
         }
         ThemeRes.select(this)
 
@@ -1270,13 +1270,9 @@ impl Brand {
         tile.gravity = android.view.Gravity.START
         tile.minimumHeight = dp(142f)
         tile.setPadding(dp(15f), dp(14f), dp(15f), dp(12f))
-        tile.background = ThemeRes.ripple(this,
-            android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                setColor(palette.card)
-                cornerRadius = dp(21f).toFloat()
-                setStroke(dp(1f), palette.outline)
-            })
+        tile.background = ThemeRes.ripple(
+            this, ThemeRes.card(this, 20f, android.graphics.Color.rgb(22, 22, 22), true)
+        )
         textColumn.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         )
@@ -1333,13 +1329,14 @@ impl Brand {
     private fun paintSpatialChip(id: Int, selected: Boolean) {
         val button = findViewById<TextView>(id) ?: return
         val palette = ThemeRes.palette(this)
-        button.background = ThemeRes.ripple(this,
-            android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = ThemeRes.dp(this@MainActivity, 18f).toFloat()
-                setColor(if (selected) palette.accent else palette.card)
-                setStroke(ThemeRes.dp(this@MainActivity, 1f), palette.outline)
-            })
+        button.background = ThemeRes.ripple(
+            this,
+            ThemeRes.card(
+                this, 18f,
+                if (selected) palette.accent else android.graphics.Color.rgb(22, 22, 22),
+                true
+            )
+        )
         button.setTextColor(if (selected) android.graphics.Color.WHITE else palette.textSecondary)
     }'''
     )
@@ -1913,7 +1910,10 @@ impl Brand {
         "        featureList.background = ThemeRes.group(this)\n        featureList.clipToOutline = true",
         "        featureList.background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)\n" +
         "        featureList.clipToOutline = false\n" +
-        "        findViewById<View>(R.id.spatialCard).background = ThemeRes.group(this)"
+        "        val nothingSurface = android.graphics.Color.rgb(20, 20, 20)\n" +
+        "        findViewById<View>(R.id.batteryCard).background = ThemeRes.card(this, 22f, nothingSurface, true)\n" +
+        "        ancRow.background = ThemeRes.card(this, 22f, nothingSurface, true)\n" +
+        "        findViewById<View>(R.id.spatialCard).background = ThemeRes.card(this, 22f, nothingSurface, true)"
     )
 
 
@@ -1941,6 +1941,22 @@ impl Brand {
     unused_hero = root / "app/src/main/res/drawable/ic_airbuds7_hero.xml"
     if unused_hero.exists():
         unused_hero.unlink()
+
+    # Use the Nothing dot font consistently, including TextViews that had explicit
+    # sans-serif overrides. The model selector is unnecessary in an Air7-only app.
+    rel = "app/src/main/res/layout/activity_main.xml"
+    dashboard = read(rel)
+    for old, new in [
+        ('android:text="AirBuds 7"', 'android:text="AIRBUDS"'),
+        ('android:text="MY EARPHONES"', 'android:text="BATTERY"'),
+        ('android:fontFamily="sans-serif-medium"', 'android:fontFamily="@font/doto"'),
+        ('android:textSize="21sp"', 'android:textSize="19sp"'),
+    ]:
+        count = dashboard.count(old)
+        if count < 1:
+            raise RuntimeError(f"Nothing dashboard: missing expected style {old!r}")
+        dashboard = dashboard.replace(old, new)
+    write(rel, dashboard)
 
 
 
