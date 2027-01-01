@@ -152,7 +152,7 @@ def main():
             else -> return null
         }
         val checksumKey = if (selectedAbi == "arm64-v8a") "SHA256_ARM64" else "SHA256_ARMV7"
-        val sha = Regex("(?m)^$checksumKey=([A-Fa-f0-9]{64})\\\\s*$").find(body)
+        val sha = Regex("(?m)^$checksumKey=([A-Fa-f0-9]{64})\\s*$").find(body)
             ?.groupValues?.getOrNull(1)?.lowercase() ?: return null
         val assets = json.optJSONArray("assets") ?: return null
         val suffix = "-$selectedAbi.apk"
