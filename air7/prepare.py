@@ -174,7 +174,30 @@ def main():
     s = s.replace('    private const val API = "https://quickbuds-report.spizganed.workers.dev/latest"\\n', "")
     s = s.replace('private const val CHANNEL_ID = "QuickBuds_Update"',
                   'private const val CHANNEL_ID = "AirBuds7_Update"')
-    # The checksum verifier is inserted in UpdateChecker; Android handles signer enforcement.
+    # Validate the downloaded APK's package and SHA-256. Android's Package Installer
+    # independently enforces signing-key compatibility against the installed app.
+    update_helpers = '''    fun archivePackageName(context: Context, apk: File): String? = runCatching {
+        context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)?.packageName
+    }.getOrNull()
+
+    fun verifySha256(file: File, expected: String): Boolean = runCatching {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count <= 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }.equals(expected, ignoreCase = true)
+    }.getOrDefault(false)
+
+'''
+    insert_at = "    /** On a cold start the last update's download (UpdateActivity, ~2.5 MB) is installed or abandoned: delete it. */"
+    if s.count(insert_at) != 1:
+        raise RuntimeError("Could not insert the AirBuds package/checksum helpers")
+    s = s.replace(insert_at, update_helpers + insert_at)
     s = s.replace('"quickbuds-update.apk"', '"airbuds7-update.apk"')
     (root / rel).write_text(s, encoding="utf-8")
 
