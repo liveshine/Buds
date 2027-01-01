@@ -1836,6 +1836,23 @@ impl Brand {
         raise RuntimeError("Could not remove the first-run SetupActivity manifest entry")
     write(rel, manifest.replace(setup_entry, ""))
 
+    # HomeLayoutActivity was only reachable from the inherited Settings menu (now removed).
+    # Drop its activity/source; the actual Android home-screen widget providers remain intact.
+    home_source = root / "app/src/main/kotlin/com/spizganed/quickbuds/ui/HomeLayoutActivity.kt"
+    if home_source.exists():
+        home_source.unlink()
+    home_entry = """        <activity
+            android:name=".ui.HomeLayoutActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+"""
+    rel = "app/src/main/AndroidManifest.xml"
+    manifest = read(rel)
+    if manifest.count(home_entry) != 1:
+        raise RuntimeError("Could not remove the unused HomeLayoutActivity manifest entry")
+    write(rel, manifest.replace(home_entry, ""))
+
     # Replace the large inherited Settings menu with just the two groups requested:
     # appearance (Themes, colors & styles) and Privacy & updates.
     rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/SettingsActivity.kt"
