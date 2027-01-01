@@ -894,6 +894,7 @@ impl Brand {
                     </LinearLayout>
                 </LinearLayout>
 
+'''
     replace_once(
         rel,
         "                <LinearLayout\n                    android:id=\"@+id/batteryCard\"",
