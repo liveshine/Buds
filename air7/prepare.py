@@ -57,41 +57,15 @@ def main():
         }
     }.getOrDefault(false)"""
     new_detection = """    fun isBuds(context: Context, device: BluetoothDevice): Boolean = runCatching {
-        val saved = prefs(context).getString(KEY_ADDRESS, null)
-        device.address == saved || isAir7Name(device.name)
-    }.getOrDefault(false)
-
-    /** Air7 names may have a random suffix added by Android / the Bluetooth stack. */
-    private fun isAir7Name(name: String?): Boolean {
-        val normalized = name.orEmpty().lowercase().filter { it.isLetterOrDigit() }
-        val expected = ModelCatalog.allForAir7Name()
-        return normalized.startsWith(expected) && !normalized.contains("pro")
-    }"""
+        val uuids = device.uuids?.map { it.uuid.toString() }.orEmpty()
+        Brand.detect(uuids, device.name) == Brand.OPPO ||
+            ModelCatalog.all(context).any { it.name.equals(device.name, ignoreCase = true) }
+    }.getOrDefault(false)"""
     if device_source.count(old_detection) != 1:
         raise RuntimeError("Could not find the upstream paired-device discovery function")
     device_source = device_source.replace(old_detection, new_detection)
     device_source = device_source.replace(
-        "import com.spizganed.quickbuds.protocol.Brand\n", ""
-    )
-    device_source = device_source.replace(
-        "picked?.let { name -> bonded.firstOrNull { it.name == name } }?.let { return it.also { d -> remember(context, d) } }",
-        "picked?.let { bonded.firstOrNull { isAir7Name(it.name) } }?.let { return it.also { d -> remember(context, d) } }"
-    )
-    # Keep the model name derived from the one retained catalogue entry, not a hard-coded Bluetooth alias.
-    device_source = device_source.replace(
-        "    /** Air7 names may have a random suffix added by Android / the Bluetooth stack. */\n"
-        "    private fun isAir7Name(name: String?): Boolean {\n"
-        "        val normalized = name.orEmpty().lowercase().filter { it.isLetterOrDigit() }\n"
-        "        val expected = ModelCatalog.allForAir7Name()\n"
-        "        return normalized.startsWith(expected) && !normalized.contains(\"pro\")\n"
-        "    }",
-        "    /** Air7 names may have a random suffix added by Android / the Bluetooth stack. */\n"
-        "    private fun isAir7Name(name: String?): Boolean {\n"
-        "        val normalized = name.orEmpty().lowercase().filter { it.isLetterOrDigit() }\n"
-        "        val expected = ModelCatalog.all(context = null).firstOrNull()?.name?.lowercase()\n"
-        "            ?.filter { it.isLetterOrDigit() } ?: \"realm ebudsair7\".filter { it.isLetterOrDigit() }\n"
-        "        return normalized.startsWith(expected) && !normalized.contains(\"pro\")\n"
-        "    }"
+        "import com.spizganed.quickbuds.protocol.Brand\\n", ""
     )
     (root / device_rel).write_text(device_source, encoding="utf-8")
 
