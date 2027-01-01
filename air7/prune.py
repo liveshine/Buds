@@ -1356,8 +1356,8 @@ impl Brand {
         rel,
         "    /**\n     * The engine says a tapped setting is being applied: a slow write shows \"Applying…\"",
         "    override fun onEqState() {\n" +
-        "        val bassValue = manager.featureStates[Feature.BASSWAVE] ?: return\\n" +
-        "        bassSwitch?.let { setSwitchFromBuds(it, bassValue == 1) }\\n" +
+        "        val bassValue = manager.featureStates[Feature.BASSWAVE] ?: return\n" +
+        "        bassSwitch?.let { setSwitchFromBuds(it, bassValue == 1) }\n" +
         "    }\n\n" +
         "    /**\n     * The engine says a tapped setting is being applied: a slow write shows \"Applying…\""
     )
