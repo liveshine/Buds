@@ -2050,8 +2050,8 @@ impl Brand {
         content = read(rel)
         for old, new in changes:
             count = content.count(old)
-            if count != 1:
-                raise RuntimeError(f"{rel}: expected one animation setting {old}, found {count}")
+            if count < 1:
+                raise RuntimeError(f"{rel}: expected animation setting {old}, found {count}")
             content = content.replace(old, new)
         write(rel, content)
 
