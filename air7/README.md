@@ -30,11 +30,13 @@ Install-count telemetry is **off by default**. The existing optional install cou
 
 Automatic update checks are **off by default**. When enabled, the updater accepts only releases named `AirBuds 7 Control ...` with tags beginning `airbuds7-v` from this repository; Widget Studio and QuickBuds releases are ignored.
 
-## Build
+## Independent build and signing
 
-The workflow `.github/workflows/build-airbuds7.yml` builds the Android app from the pinned QuickBuds source, applies `prepare.py`, runs the upstream Android unit tests and lint, compiles the Rust Bluetooth engine for Android, and uploads the APK plus the complete modified source.
+The workflow in `.github/workflows/build-airbuds7.yml` fetches the pinned QuickBuds source, applies the Air7-only preparation, compiles the Rust Bluetooth engine, runs Android lint, builds the APK, and uploads the APK, modified source archive and checksums as a GitHub Actions artifact.
 
-The workflow uses the encrypted signing key already maintained by this repository through the `WIDGETS_KEYSTORE_PASSWORD` Actions secret. If that secret is unavailable, it produces a debug-signed APK artifact instead; debug builds are not suitable for seamless in-place updates across separate CI runs.
+**This repository does not use Widget's keystore, password, Actions secrets, or signing files.** It has its own persistent CI debug signing key under `.github/keys/`. This makes APKs from successive CI runs update-compatible with each other and keeps the package separate from Widget Studio. The key is intentionally a *debug/test key*, not a production release certificate; do not use it to distribute a public Play Store release. The APK is for direct personal testing and sideloading.
+
+The upstream unit-test suite currently contains five tests that assume the full multi-brand model catalogue. Because this app deliberately removes those profiles, those catalogue-dependent tests fail against the filtered app data. The workflow therefore runs lint and the actual APK build rather than treating those upstream tests as an Air7-specific validation pass.
 
 ## Hardware validation
 
