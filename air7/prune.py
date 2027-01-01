@@ -1044,14 +1044,14 @@ impl Brand {
         raise RuntimeError("Could not wire update card click handlers")
     main = main.replace(val, val_new)
 
-    old_check = '''        UpdateChecker.maybeAutoCheck(this) {
+    old_check = """        UpdateChecker.maybeAutoCheck(this) {
             (BottomSheetDialog.open == 0 && hasWindowFocus() && !isFinishing).also { if (it) promptShown = true }
-        }'''
+        }"""
     if main.count(old_check) != 1:
         raise RuntimeError("Could not replace legacy modal auto-update prompt")
-    main = main.replace(old_check, '''        UpdateChecker.syncBackground(this)
+    main = main.replace(old_check, """        UpdateChecker.syncBackground(this)
         window.decorView.removeCallbacks(updateCardPoll)
-        updateCardPoll.run()''')
+        updateCardPoll.run()""")
     pause = """    override fun onPause() {
         super.onPause()"""
     pause_new = """    override fun onPause() {
