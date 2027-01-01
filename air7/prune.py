@@ -1008,7 +1008,7 @@ impl Brand {
                     card.visibility = View.GONE
                     return@runOnUiThread
                 }
-                findViewById<TextView>(R.id.updateVersion).text = "v${release.tag}"
+                findViewById<TextView>(R.id.updateVersion).text = "${release.tag}"
                 card.visibility = View.VISIBLE
             }
         }.apply { isDaemon = true }.start()
@@ -1030,7 +1030,7 @@ impl Brand {
             startActivity(Intent(this, UpdateActivity::class.java).putExtra(UpdateActivity.EXTRA_DOWNLOAD, true))
         }
         findViewById<View>(R.id.updateLater).setOnClickListener {
-            val tag = findViewById<TextView>(R.id.updateVersion).text.toString().removePrefix("v")
+            val tag = findViewById<TextView>(R.id.updateVersion).text.toString()
             getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE).edit()
                 .putString("airbuds7UpdateDismissedTag", tag)
                 .putString(UpdateChecker.KEY_ANNOUNCED, tag)
