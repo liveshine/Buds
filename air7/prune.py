@@ -1179,7 +1179,7 @@ impl Brand {
         val bass = SettingRowFactory.buildSwitch(this, false)
         bassSwitch = bass
         (bass as RequestSwitch).onRequest = { wantOn ->
-            if (manager.isConnected()) manager.setFeature(Feature.BASSWAVE, wantOn)
+            if (::manager.isInitialized && manager.isConnected()) manager.setFeature(Feature.BASSWAVE, wantOn)
         }
         val bassRow = SettingRowFactory.build(
             this, R.drawable.ic_equalizer, R.string.eq_basswave, R.string.eq_basswave_sub, bass
@@ -1237,6 +1237,7 @@ impl Brand {
             }
             val tile = featureRows[key] as? LinearLayout ?: continue
             makeNothingTile(tile)
+            (tile.parent as? android.view.ViewGroup)?.removeView(tile)
             val lp = LinearLayout.LayoutParams(0, ThemeRes.dp(this, 142f), 1f)
             lp.marginEnd = ThemeRes.dp(this, 5f)
             lp.marginStart = ThemeRes.dp(this, 5f)
@@ -1359,7 +1360,8 @@ impl Brand {
         rel,
         "    /**\n     * The engine says a tapped setting is being applied: a slow write shows \"Applying…\"",
         "    override fun onEqState() {\n" +
-        "        manager.featureStates[Feature.BASSWAVE]?.let { bassSwitch?.let { sw -> setSwitchFromBuds(sw, it == 1) } }\n" +
+        "        val bassValue = manager.featureStates[Feature.BASSWAVE] ?: return
+        bassSwitch?.let { setSwitchFromBuds(it, bassValue == 1) }\n" +
         "    }\n\n" +
         "    /**\n     * The engine says a tapped setting is being applied: a slow write shows \"Applying…\""
     )
