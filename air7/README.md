@@ -32,7 +32,9 @@ Automatic update checks are **off by default**. When enabled, the updater accept
 
 ## Independent build and signing
 
-The workflow in `.github/workflows/build-airbuds7.yml` fetches the pinned QuickBuds source, applies the Air7-only preparation, compiles the Rust Bluetooth engine, runs Android lint, builds the APK, and uploads the APK, modified source archive and checksums as a GitHub Actions artifact.
+The workflow in `.github/workflows/build-airbuds7.yml` fetches the pinned QuickBuds source, applies the Air7-only preparation and pruning scripts, builds the OPPO/realme Rust Bluetooth engine for ARM64 and ARMv7, runs Android lint, builds a minified/resource-shrunk APK, and uploads the APK, modified source archive and checksums as a GitHub Actions artifact.
+
+The pruning stage removes the Soundcore and Samsung Rust modules from the compiled native library, their dedicated app screens and model-picker paths, and their model-specific state/report code. It keeps the shared OPPO/realme Bluetooth transport and Air7 profile-driven controls, including ANC, EQ/custom EQ, low-latency, spatial/LHDC where supported, gesture configuration, wear detection, dual connection, find-buds, widgets, Quick Settings tiles, notifications, diagnostics and app preferences. Resource shrinking removes unreferenced resources; the language resources are retained.
 
 **This repository does not use Widget's keystore, password, Actions secrets, or signing files.** It has its own persistent CI debug signing key under `.github/keys/`. This makes APKs from successive CI runs update-compatible with each other and keeps the package separate from Widget Studio. The key is intentionally a *debug/test key*, not a production release certificate; do not use it to distribute a public Play Store release. The APK is for direct personal testing and sideloading.
 
