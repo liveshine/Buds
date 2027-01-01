@@ -434,6 +434,13 @@ impl Brand {
         android:bottomLeftRadius="0dp" android:bottomRightRadius="0dp" />
 </shape>
 ''')
+    write("app/src/main/res/drawable/nothing_update_card.xml", '''<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#FF151517" />
+    <stroke android:width="1dp" android:color="#FF393939" />
+    <corners android:radius="20dp" />
+</shape>
+''')
 
     write("app/src/main/res/layout/activity_main.xml", '''<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -821,6 +828,78 @@ impl Brand {
 </LinearLayout>
 ''')
 
+    rel = "app/src/main/res/layout/activity_main.xml"
+    update_card = '''                <LinearLayout
+                    android:id="@+id/updateCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/nothing_update_card"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/doto"
+                        android:text="LATEST RELEASE AVAILABLE"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="13sp"
+                        android:letterSpacing="0.04" />
+
+                    <TextView
+                        android:id="@+id/updateVersion"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:fontFamily="@font/doto"
+                        android:textColor="#FF999999"
+                        android:textSize="11sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/updateNow"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="5dp"
+                            android:background="@drawable/nothing_outline_pill"
+                            android:gravity="center"
+                            android:fontFamily="@font/doto"
+                            android:text="UPDATE NOW"
+                            android:textColor="#FFFFFFFF"
+                            android:textSize="11sp"
+                            android:clickable="true"
+                            android:focusable="true" />
+
+                        <TextView
+                            android:id="@+id/updateLater"
+                            android:layout_width="82dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="5dp"
+                            android:background="@drawable/nothing_outline_pill"
+                            android:gravity="center"
+                            android:fontFamily="@font/doto"
+                            android:text="LATER"
+                            android:textColor="#FFAAAAAA"
+                            android:textSize="11sp"
+                            android:clickable="true"
+                            android:focusable="true" />
+                    </LinearLayout>
+                </LinearLayout>
+
+    replace_once(
+        rel,
+        "                <LinearLayout\\n                    android:id=\"@+id/batteryCard\"",
+        update_card + "                <LinearLayout\\n                    android:id=\"@+id/batteryCard\""
+    )
+
     # The ANC sheet follows the Nothing app's order: cancelling, transparency, off, adaptive.
     rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/MainActivity.kt"
     main = read(rel)
@@ -872,7 +951,8 @@ impl Brand {
         raise RuntimeError("Could not find the MainActivity initialization insertion point")
     main = main.replace(marker, handlers + marker)
     back_marker = "    override fun onDestroy() {"
-    back_handler = '''    @Deprecated("Use the in-app back controls")
+    back_handler = '''    @SuppressLint("GestureBackNavigation")
+    @Deprecated("Use the in-app back controls")
     override fun onBackPressed() {
         val noise = findViewById<View>(R.id.noiseSheet)
         if (noise?.visibility == View.VISIBLE) {
@@ -891,6 +971,96 @@ impl Brand {
     if main.count(back_marker) != 1:
         raise RuntimeError("Could not locate MainActivity.onDestroy")
     main = main.replace(back_marker, back_handler + back_marker)
+
+    # Visible update card: checks this app's GitHub releases, dismisses only the current version,
+    # and launches the existing download/checksum/signature-verified installer.
+    update_import = "import android.os.Build\\n"
+    if main.count(update_import) != 1:
+        raise RuntimeError("MainActivity import insertion point not unique")
+    main = main.replace(update_import, update_import + "import android.content.SharedPreferences\\n")
+
+    update_fields = '''    private var updateCardChecking = false
+    private val updateCardPoll = object : Runnable {
+        override fun run() {
+            checkForUpdateCard()
+            window.decorView.postDelayed(this, 15 * 60 * 1000L)
+        }
+    }
+
+    private fun checkForUpdateCard() {
+        val card = findViewById<View>(R.id.updateCard) ?: return
+        val prefs = getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE)
+        if (!prefs.getBoolean(UpdateChecker.KEY_AUTO, true)) {
+            card.visibility = View.GONE
+            return
+        }
+        if (updateCardChecking) return
+        updateCardChecking = true
+        Thread {
+            val release = runCatching { UpdateChecker.fetch(UpdateChecker.beta(this)) }.getOrNull()
+            runOnUiThread {
+                updateCardChecking = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (release == null) return@runOnUiThread
+                val dismissed = prefs.getString("airbuds7UpdateDismissedTag", null)
+                if (!UpdateChecker.isNewer(release.tag, UpdateChecker.installed(this)) ||
+                    dismissed == release.tag) {
+                    card.visibility = View.GONE
+                    return@runOnUiThread
+                }
+                findViewById<TextView>(R.id.updateVersion).text = "v${release.tag}"
+                card.visibility = View.VISIBLE
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+'''
+    main_marker = "    override fun onDestroy() {"
+    if main.count(main_marker) != 1:
+        raise RuntimeError("Could not insert update card logic in MainActivity")
+    main = main.replace(main_marker, update_fields + main_marker)
+
+    val = '''        findViewById<View>(R.id.btnAdvancedNoise).setOnClickListener {
+            noiseSheet.visibility = View.GONE
+            controlsPanel.visibility = View.VISIBLE
+        }
+
+'''
+    val_new = val + '''        findViewById<View>(R.id.updateNow).setOnClickListener {
+            startActivity(Intent(this, UpdateActivity::class.java).putExtra(UpdateActivity.EXTRA_DOWNLOAD, true))
+        }
+        findViewById<View>(R.id.updateLater).setOnClickListener {
+            val tag = findViewById<TextView>(R.id.updateVersion).text.toString().removePrefix("v")
+            getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE).edit()
+                .putString("airbuds7UpdateDismissedTag", tag)
+                .putString(UpdateChecker.KEY_ANNOUNCED, tag)
+                .putString(UpdateChecker.KEY_DIALOG_SHOWN, tag)
+                .apply()
+            findViewById<View>(R.id.updateCard).visibility = View.GONE
+        }
+
+'''
+    if main.count(val) != 1:
+        raise RuntimeError("Could not wire update card click handlers")
+    main = main.replace(val, val_new)
+
+    old_check = '''        UpdateChecker.maybeAutoCheck(this) {
+            (BottomSheetDialog.open == 0 && hasWindowFocus() && !isFinishing).also { if (it) promptShown = true }
+        }'''
+    if main.count(old_check) != 1:
+        raise RuntimeError("Could not replace legacy modal auto-update prompt")
+    main = main.replace(old_check, '''        UpdateChecker.syncBackground(this)
+        window.decorView.removeCallbacks(updateCardPoll)
+        updateCardPoll.run()''')
+    pause = '''    override fun onPause() {
+        super.onPause()'''
+    pause_new = '''    override fun onPause() {
+        window.decorView.removeCallbacks(updateCardPoll)
+        super.onPause()'''
+    if main.count(pause) != 1:
+        raise RuntimeError("Could not add update polling lifecycle cleanup")
+    main = main.replace(pause, pause_new)
+
     write(rel, main)
 
     print("Air7 pruning complete: OPPO/realme driver retained; Soundcore/Samsung paths removed from Android runtime build.")
