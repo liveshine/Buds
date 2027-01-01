@@ -1308,9 +1308,7 @@ impl Brand {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
         tile.tag = "air7-nothing-tile"
-    }
-
-    // ==================== Permissions / connection ===================='''
+    }'''
     )
 
     # Give spatial audio the visual state of the Nothing mode selector, while sending the
@@ -1344,9 +1342,7 @@ impl Brand {
                 setStroke(ThemeRes.dp(this@MainActivity, 1f), palette.outline)
             })
         button.setTextColor(if (selected) android.graphics.Color.WHITE else palette.textSecondary)
-    }
-
-    /** HeyMelody-style warning before any write that makes the buds reconnect.'''
+    }'''
     )
 
     # Wire the BassWave state to the switch on the dashboard.
