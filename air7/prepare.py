@@ -175,57 +175,6 @@ def main():
     s = s.replace('private const val CHANNEL_ID = "QuickBuds_Update"',
                   'private const val CHANNEL_ID = "AirBuds7_Update"')
     # Verify release payload integrity and ensure an update is signed for this exact package.
-    signature_helpers = '''    /**
-     * Returns hashes of the certificates that signed this exact APK. Use apkContentsSigners
-     * for both installed and archived packages: signingCertificateHistory can contain an
-     * older upload key after rotation and is not the identity of the APK being installed.
-     */
-    @Suppress("DEPRECATION")
-    private fun signerSha256(info: android.content.pm.PackageInfo?): Set<String> {
-        if (info == null) return emptySet()
-        val signers = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            info.signingInfo?.apkContentsSigners
-        } else {
-            info.signatures
-        }
-        return signers.orEmpty().map { signature ->
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
-                .digest(signature.toByteArray())
-            digest.joinToString("") { "%02x".format(it) }
-        }.toSet()
-    }
-
-    @Suppress("DEPRECATION")
-    private fun signingFlags(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
-        android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
-    else android.content.pm.PackageManager.GET_SIGNATURES
-
-    fun installedSigningSha256(context: Context): Set<String> = runCatching {
-        signerSha256(context.packageManager.getPackageInfo(context.packageName, signingFlags()))
-    }.getOrDefault(emptySet())
-
-    fun archiveSigningSha256(context: Context, apk: File): Set<String> = runCatching {
-        signerSha256(context.packageManager.getPackageArchiveInfo(apk.absolutePath, signingFlags()))
-    }.getOrDefault(emptySet())
-
-    fun archivePackageName(context: Context, apk: File): String? = runCatching {
-        context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)?.packageName
-    }.getOrNull()
-
-    fun verifySha256(file: File, expected: String): Boolean = runCatching {
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(8192)
-            while (true) {
-                val count = input.read(buffer)
-                if (count <= 0) break
-                digest.update(buffer, 0, count)
-            }
-        }
-        digest.digest().joinToString("") { "%02x".format(it) }.equals(expected, ignoreCase = true)
-    }.getOrDefault(false)
-
-'''
     insert_at = "    /** On a cold start the last update's download (UpdateActivity, ~2.5 MB) is installed or abandoned: delete it. */"
     if s.count(insert_at) != 1:
         raise RuntimeError("Could not insert AirBuds update verification helpers")
@@ -233,7 +182,10 @@ def main():
     s = s.replace('"quickbuds-update.apk"', '"airbuds7-update.apk"')
     (root / rel).write_text(s, encoding="utf-8")
 
-    # The downloaded APK must match the advertised checksum, package ID and currently installed signer.
+    # The downloaded APK must match the advertised checksum and package ID.
+    # Android's Package Installer enforces update signer compatibility against the
+    # currently installed package; avoid a duplicate PackageInfo archive-signing check
+    # that can falsely reject valid APKs on some Android builds.
     rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/UpdateActivity.kt"
     s = read(root, rel)
     s = s.replace('val out = File(cacheDir, "quickbuds-update.apk")',
@@ -259,13 +211,6 @@ def main():
     install_marker = '''        if (!packageManager.canRequestPackageInstalls()) {'''
     install_check = '''        if (UpdateChecker.archivePackageName(this, apk) != packageName) {
             statusText.text = getString(R.string.update_failed, "APK is not an AirBuds 7 Control package")
-            return
-        }
-        val installedSigners = UpdateChecker.installedSigningSha256(this)
-        val incomingSigners = UpdateChecker.archiveSigningSha256(this, apk)
-        if (installedSigners.isEmpty() || incomingSigners.isEmpty() ||
-            installedSigners != incomingSigners) {
-            statusText.text = getString(R.string.update_failed, "APK signing key does not match this installation")
             return
         }
 '''
