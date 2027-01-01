@@ -1081,6 +1081,828 @@ impl Brand {
 
     write(rel, main)
 
+
+    # ---------------- Nothing-style AirBuds dashboard and fast first launch ----------------
+    # The Air7 app keeps its own Bluetooth engine and data handlers, but no longer opens
+    # QuickBuds' seven-page setup/privacy wizard or its launch-time diagnostic prompts.
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/MainActivity.kt"
+    main = read(rel)
+
+    replace_once(
+        rel,
+        "        ThemeRes.select(this)\n\n        super.onCreate(savedInstanceState)",
+        """        // One-time visual migration: use the clean Nothing-style sans-serif UI while
+        // preserving the user's selected OLED/colour palette and accent.
+        val air7Look = getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE)
+        if (!air7Look.getBoolean("air7NothingUiV2", false)) {
+            air7Look.edit().putBoolean("styleNothing", false)
+                .putBoolean("styleGlass", false)
+                .putBoolean("air7NothingUiV2", true).apply()
+        }
+        ThemeRes.select(this)
+
+        super.onCreate(savedInstanceState)"""
+    )
+    replace_once(
+        rel,
+        """        // First start: the setup runs first and opens this screen when it ends.
+        // A refused start (report 67: display 6) keeps this screen instead of crashing.
+        if (!SetupActivity.done(this) && SetupActivity.start(this)) {
+            finish()
+            return
+        }
+
+""",
+        ""
+    )
+    replace_once(rel, "        maybeShowCrashReport()\n", "")
+    replace_once(rel, "    private var goldenSubtitle: TextView? = null\n",
+                 "    private var goldenSubtitle: TextView? = null\n" +
+                 "    private var bassSwitch: Switch? = null\n" +
+                 "    private var bassSubtitle: TextView? = null\n")
+    replace_once(rel, "    private val CARD_ANIM_MS = 240L", "    private val CARD_ANIM_MS = 90L")
+
+    # Wire the real spatial-audio On/Off control on the dedicated Nothing-style card.
+    replace_once(
+        rel,
+        "        buildAnc()\n",
+        """        buildAnc()
+        spatialSubtitle = findViewById<TextView>(R.id.spatialStatus)
+        findViewById<TextView>(R.id.spatialModeOn).setOnClickListener { setSpatial(1) }
+        findViewById<TextView>(R.id.spatialModeOff).setOnClickListener { setSpatial(0) }
+"""
+    )
+    replace_once(
+        rel,
+        "        btnDevTools = findViewById<ImageButton>(R.id.btnDevTools)\n",
+        "        btnDevTools = findViewById<ImageButton>(R.id.btnDevTools)\n" +
+        "        btnDevTools.visibility = View.GONE\n"
+    )
+
+    # Keep only the controls shown in the supplied Nothing app screenshots.
+    replace_section(
+        rel,
+        "    private fun buildFeatureRows() {",
+        "    /** True while a switch is being set from code, so its listener does not send a write. */",
+        '''    private fun buildFeatureRows() {
+        featureRows.clear()
+        gameSwitch = null
+        gameSubtitle = null
+        hiresSwitch = null
+        hiresSubtitle = null
+        spatialSwitch = null
+        goldenSwitch = null
+        windSwitch = null
+        windSubtitle = null
+        goldenSubtitle = null
+        bassSwitch = null
+        bassSubtitle = null
+
+        // Low latency: this is the Air7 equivalent of the screenshot's Channel Hop tile.
+        val lowLatency = SettingRowFactory.buildSwitch(this, gameModeOn)
+        gameSwitch = lowLatency
+        (lowLatency as RequestSwitch).onRequest = { wantOn ->
+            if (wantOn != gameModeOn) toggleGameMode(wantOn)
+        }
+        val lowLatencyRow = SettingRowFactory.build(
+            this, R.drawable.ic_bolt, R.string.row_game_title, R.string.row_game_sub, lowLatency
+        ) { lowLatency.performClick() }
+        lowLatencyRow.findViewWithTag<TextView>(SettingRowFactory.TITLE_TAG)?.text = "Low latency"
+        addRow("game", lowLatencyRow)
+
+        // The Air7 exposes 3D audio as a real On/Off switch, not head-tracking/fixed modes.
+        val spatial = SettingRowFactory.buildSwitch(this, false)
+        spatialSwitch = spatial
+        (spatial as RequestSwitch).onRequest = { wantOn -> setSpatial(if (wantOn) 1 else 0) }
+
+        // Three-band Bass enhancement; its sliders and presets open in the Equaliser screen.
+        val bass = SettingRowFactory.buildSwitch(this, false)
+        bassSwitch = bass
+        (bass as RequestSwitch).onRequest = { wantOn ->
+            if (manager.isConnected()) manager.setFeature(Feature.BASSWAVE, wantOn)
+        }
+        val bassRow = SettingRowFactory.build(
+            this, R.drawable.ic_equalizer, R.string.eq_basswave, R.string.eq_basswave_sub, bass
+        ) { startActivity(Intent(this, EqActivity::class.java)) }
+        bassRow.findViewWithTag<TextView>(SettingRowFactory.TITLE_TAG)?.text = "Bass enhancement"
+        bassSubtitle = bassRow.findViewWithTag(SettingRowFactory.SUBTITLE_TAG)
+        addRow("bassWave", bassRow)
+
+        val equaliserRow = SettingRowFactory.build(
+            this, R.drawable.ic_equalizer, R.string.row_eq_title, R.string.row_eq_sub,
+            SettingRowFactory.buildChevron(this)
+        ) { startActivity(Intent(this, EqActivity::class.java)) }
+        equaliserRow.findViewWithTag<TextView>(SettingRowFactory.TITLE_TAG)?.text = "Equaliser"
+        addRow("eq", equaliserRow)
+
+        val controlsRow = SettingRowFactory.build(
+            this, R.drawable.ic_gesture, R.string.row_gesture_title, R.string.row_gesture_sub,
+            SettingRowFactory.buildChevron(this)
+        ) { startActivity(Intent(this, GestureActivity::class.java)) }
+        controlsRow.findViewWithTag<TextView>(SettingRowFactory.TITLE_TAG)?.text = "Controls"
+        addRow("controls", controlsRow)
+
+        if (::manager.isInitialized) onFeatureStates(manager.featureStates)
+        layoutFeatureRows()
+    }
+
+'''
+    )
+
+    # Convert QuickBuds' long vertical list into compact Nothing-like two-column tiles.
+    replace_section(
+        rel,
+        "    private fun layoutFeatureRows(rows: Set<String> = rowsOf(this)) {",
+        "    // ==================== Permissions / connection ====================",
+        '''    private fun layoutFeatureRows(rows: Set<String> = rowsOf(this)) {
+        featureList.removeAllViews()
+        val visible = listOf(
+            "bassWave" to (RowRules.BASS_WAVE in rows || RowRules.BASS_BANDS in rows),
+            "eq" to (RowRules.EQ in rows),
+            "game" to (RowRules.GAME in rows),
+            "controls" to (RowRules.CONTROLS in rows)
+        ).filter { it.second }.map { it.first }
+
+        var pair: LinearLayout? = null
+        for ((index, key) in visible.withIndex()) {
+            if (index % 2 == 0) {
+                pair = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.TOP
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = ThemeRes.dp(this@MainActivity, 8f) }
+                }
+                featureList.addView(pair)
+            }
+            val tile = featureRows[key] as? LinearLayout ?: continue
+            makeNothingTile(tile)
+            val lp = LinearLayout.LayoutParams(0, ThemeRes.dp(this, 142f), 1f)
+            lp.marginEnd = ThemeRes.dp(this, 5f)
+            lp.marginStart = ThemeRes.dp(this, 5f)
+            pair?.addView(tile, lp)
+        }
+        if (visible.size % 2 == 1) {
+            pair?.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply {
+                marginStart = ThemeRes.dp(this@MainActivity, 5f)
+                marginEnd = ThemeRes.dp(this@MainActivity, 5f)
+            })
+        }
+        featureList.visibility = if (visible.isEmpty()) View.GONE else View.VISIBLE
+        ancRow.visibility = if (RowRules.ANC in rows) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.spatialCard).visibility =
+            if (RowRules.SPATIAL in rows) View.VISIBLE else View.GONE
+        setEnabledDeep(featureList, connectedUi != false)
+        paintSpatial()
+    }
+
+    /** Re-shapes an existing, working QuickBuds row into a compact Nothing-style control tile. */
+    private fun makeNothingTile(tile: LinearLayout) {
+        if (tile.tag == "air7-nothing-tile") return
+        if (tile.childCount < 2) return
+        val icon = tile.getChildAt(0) as? ImageView
+        val textColumn = tile.getChildAt(1) as? LinearLayout ?: return
+        val trailing = tile.getChildAt(tile.childCount - 1)
+        tile.removeAllViews()
+        val dp = { v: Float -> ThemeRes.dp(this, v) }
+        val palette = ThemeRes.palette(this)
+        tile.orientation = LinearLayout.VERTICAL
+        tile.gravity = android.view.Gravity.START
+        tile.minimumHeight = dp(142f)
+        tile.setPadding(dp(15f), dp(14f), dp(15f), dp(12f))
+        tile.background = ThemeRes.ripple(this,
+            android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                setColor(palette.card)
+                cornerRadius = dp(21f).toFloat()
+                setStroke(dp(1f), palette.outline)
+            })
+        textColumn.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        )
+        textColumn.findViewWithTag<TextView>(SettingRowFactory.TITLE_TAG)?.apply {
+            textSize = 15f
+            typeface = ThemeRes.medium(this@MainActivity)
+        }
+        textColumn.findViewWithTag<TextView>(SettingRowFactory.SUBTITLE_TAG)?.apply {
+            textSize = 12f
+            setPadding(0, dp(3f), 0, 0)
+        }
+        tile.addView(textColumn)
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        if (icon != null) {
+            icon.layoutParams = LinearLayout.LayoutParams(dp(24f), dp(24f))
+            footer.addView(icon)
+        }
+        footer.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        if (trailing != null) {
+            footer.addView(trailing, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        tile.addView(footer, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        tile.tag = "air7-nothing-tile"
+    }
+
+    // ==================== Permissions / connection ===================='''
+    )
+
+    # Give spatial audio the visual state of the Nothing mode selector, while sending the
+    # Air7's actual spatial feature command.
+    replace_section(
+        rel,
+        "    private fun paintSpatial() {",
+        "    /** HeyMelody-style warning before any write that makes the buds reconnect.",
+        '''    private fun paintSpatial() {
+        if (!::manager.isInitialized || connectedUi == false || !manager.isConnected()) {
+            spatialSubtitle?.text = "Connect earbuds to use 3D audio"
+            paintSpatialChip(R.id.spatialModeOn, false)
+            paintSpatialChip(R.id.spatialModeOff, false)
+            return
+        }
+        val enabled = spatialOn()
+        spatialSwitch?.let { setSwitchFromBuds(it, enabled) }
+        spatialSubtitle?.text = if (enabled) "On" else "Off"
+        paintSpatialChip(R.id.spatialModeOn, enabled)
+        paintSpatialChip(R.id.spatialModeOff, !enabled)
+    }
+
+    private fun paintSpatialChip(id: Int, selected: Boolean) {
+        val button = findViewById<TextView>(id) ?: return
+        val palette = ThemeRes.palette(this)
+        button.background = ThemeRes.ripple(this,
+            android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = ThemeRes.dp(this@MainActivity, 18f).toFloat()
+                setColor(if (selected) palette.accent else palette.card)
+                setStroke(ThemeRes.dp(this@MainActivity, 1f), palette.outline)
+            })
+        button.setTextColor(if (selected) android.graphics.Color.WHITE else palette.textSecondary)
+    }
+
+    /** HeyMelody-style warning before any write that makes the buds reconnect.'''
+    )
+
+    # Wire the BassWave state to the switch on the dashboard.
+    replace_once(
+        rel,
+        "        states[Feature.WIND_NOISE]?.let { v ->\n            windSwitch?.let { setSwitchFromBuds(it, v == 1) }\n        }\n",
+        "        states[Feature.WIND_NOISE]?.let { v ->\n            windSwitch?.let { setSwitchFromBuds(it, v == 1) }\n        }\n" +
+        "        states[Feature.BASSWAVE]?.let { v ->\n            bassSwitch?.let { setSwitchFromBuds(it, v == 1) }\n        }\n"
+    )
+    replace_once(
+        rel,
+        "    /**\n     * The engine says a tapped setting is being applied: a slow write shows \"Applying…\"",
+        "    override fun onEqState() {\n" +
+        "        manager.featureStates[Feature.BASSWAVE]?.let { bassSwitch?.let { sw -> setSwitchFromBuds(sw, it == 1) } }\n" +
+        "    }\n\n" +
+        "    /**\n     * The engine says a tapped setting is being applied: a slow write shows \"Applying…\""
+    )
+    replace_once(
+        rel,
+        "            Feature.WIND_NOISE -> { sw = windSwitch; sub = windSubtitle }\n",
+        "            Feature.WIND_NOISE -> { sw = windSwitch; sub = windSubtitle }\n" +
+        "            Feature.BASSWAVE -> { sw = bassSwitch; sub = bassSubtitle }\n"
+    )
+    replace_once(
+        rel,
+        "            Feature.WIND_NOISE -> sub?.setText(R.string.row_wind_noise_sub)\n",
+        "            Feature.WIND_NOISE -> sub?.setText(R.string.row_wind_noise_sub)\n" +
+        "            Feature.BASSWAVE -> sub?.setText(R.string.eq_basswave_sub)\n"
+    )
+
+    # No setup wizard, telemetry prompt, support popup, model-test prompt or launch diagnostic.
+    replace_once(
+        rel,
+        "    private fun scheduleAskTest() {\n        if (askTestPending || promptShown) return\n        askTestPending = true\n        featureList.postDelayed(askTest, 3000)\n    }",
+        "    private fun scheduleAskTest() = Unit"
+    )
+    # Do not run a device-codec discovery round trip on the home screen; it remains available
+    # inside the Equaliser/codec settings screen when needed.
+    replace_once(
+        rel,
+        """        // A support card shows only when the buds have been connected and idle for 3 s.
+        window.decorView.postDelayed({
+            if (!isFinishing && !isDestroyed && ::manager.isInitialized && manager.isConnected()) SupportAsk.maybeShow(this)
+        }, 3000)
+""",
+        ""
+    )
+    replace_once(
+        rel,
+        """        btnDevTools.visibility = if (getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE)
+                .getBoolean(SettingsActivity.KEY_DEV_TOOLS_BUTTON, false)) View.VISIBLE else View.GONE""",
+        "        btnDevTools.visibility = View.GONE"
+    )
+    replace_once(
+        rel,
+        """        // The phone may have changed its codec while the app was away, or does so when a stream starts.
+        refreshCodecRow()
+        val filter = IntentFilter(android.bluetooth.BluetoothA2dp.ACTION_PLAYING_STATE_CHANGED)
+        // The Bluetooth stack sends ACTION_PLAYING_STATE_CHANGED from its own process, so a not-exported receiver never gets it. The action is protected.
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(a2dpReceiver, filter, RECEIVER_EXPORTED) else registerReceiver(a2dpReceiver, filter)
+""",
+        ""
+    )
+    replace_once(
+        rel,
+        "        try { unregisterReceiver(a2dpReceiver) } catch (_: IllegalArgumentException) {}\n",
+        ""
+    )
+    # Update checks still happen automatically, but after the first paint and on a six-hour interval.
+    replace_once(rel, "            window.decorView.postDelayed(this, 15 * 60 * 1000L)",
+                 "            window.decorView.postDelayed(this, 6 * 60 * 60 * 1000L)")
+    replace_once(rel, "        updateCardPoll.run()",
+                 "        window.decorView.postDelayed(updateCardPoll, 1800L)")
+
+    # No notification permission prompt at first open. Android still posts the foreground-service
+    # notification; users can grant notification access later through Android Settings.
+    replace_once(
+        rel,
+        """            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.POST_NOTIFICATIONS)
+""",
+        ""
+    )
+
+    # Match the provided Nothing layout with normal sans-serif typography and four large tiles.
+    write("app/src/main/res/layout/activity_main.xml", '''<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mainLayout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="?attr/appColorBg"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="58dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="AirBuds 7"
+            android:textColor="?attr/appColorTextPrimary"
+            android:textSize="21sp"
+            android:fontFamily="sans-serif-medium" />
+
+        <LinearLayout
+            android:id="@+id/connPill"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="11dp"
+            android:paddingEnd="12dp">
+
+            <ImageView
+                android:id="@+id/connDot"
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:src="@drawable/ic_stat_buds"
+                android:contentDescription="@null" />
+
+            <TextView
+                android:id="@+id/connText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="7dp"
+                android:text="CONNECT"
+                android:textColor="?attr/appColorTextPrimary"
+                android:textSize="11sp"
+                android:fontFamily="sans-serif-medium" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btnSettings"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="@android:color/transparent"
+            android:src="@drawable/ic_settings_cog"
+            android:contentDescription="Settings"
+            android:padding="10dp" />
+
+        <ImageButton
+            android:id="@+id/btnModel"
+            android:layout_width="1dp"
+            android:layout_height="1dp"
+            android:visibility="gone"
+            android:contentDescription="@null" />
+
+        <ImageButton
+            android:id="@+id/btnDevTools"
+            android:layout_width="1dp"
+            android:layout_height="1dp"
+            android:visibility="gone"
+            android:contentDescription="@null" />
+    </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/mainScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:clipToPadding="false"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/tiles"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingBottom="18dp">
+
+            <LinearLayout
+                android:id="@+id/batteryCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:gravity="center_horizontal"
+                android:paddingTop="14dp"
+                android:paddingBottom="16dp"
+                android:background="?attr/appColorCard">
+
+                <ImageView
+                    android:id="@+id/air7Hero"
+                    android:layout_width="180dp"
+                    android:layout_height="124dp"
+                    android:layout_marginTop="2dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_airbuds7_hero"
+                    android:contentDescription="realme Buds Air7 earbuds and case" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:gravity="center"
+                    android:text="MY EARPHONES"
+                    android:textColor="?attr/appColorTextSecondary"
+                    android:textSize="10sp"
+                    android:letterSpacing="0.12"
+                    android:fontFamily="sans-serif-medium" />
+
+                <TextView
+                    android:id="@+id/deviceNameText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center"
+                    android:text="@string/default_device_name"
+                    android:textColor="?attr/appColorTextPrimary"
+                    android:textSize="17sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
+
+                <FrameLayout
+                    android:id="@+id/statusSlot"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/ancRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical"
+                android:paddingStart="15dp"
+                android:paddingEnd="15dp"
+                android:paddingTop="15dp"
+                android:paddingBottom="14dp"
+                android:background="?attr/appColorCard">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Noise cancellation"
+                    android:textColor="?attr/appColorTextPrimary"
+                    android:textSize="16sp"
+                    android:fontFamily="sans-serif-medium" />
+
+                <FrameLayout
+                    android:id="@+id/ancSlot"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/spatialCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical"
+                android:padding="15dp"
+                android:background="?attr/appColorCard">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Spatial audio"
+                        android:textColor="?attr/appColorTextPrimary"
+                        android:textSize="16sp"
+                        android:fontFamily="sans-serif-medium" />
+
+                    <TextView
+                        android:id="@+id/spatialStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Off"
+                        android:textColor="?attr/appColorTextSecondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/spatialModeOn"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="ON"
+                        android:textColor="?attr/appColorTextPrimary"
+                        android:textSize="12sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:clickable="true"
+                        android:focusable="true" />
+
+                    <TextView
+                        android:id="@+id/spatialModeOff"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:layout_marginStart="8dp"
+                        android:gravity="center"
+                        android:text="OFF"
+                        android:textColor="?attr/appColorTextPrimary"
+                        android:textSize="12sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:clickable="true"
+                        android:focusable="true" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/featureList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="9dp"
+                android:orientation="vertical"
+                android:clipToPadding="false" />
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout
+        android:id="@+id/updateCard"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/nothing_update_card"
+        android:orientation="vertical"
+        android:padding="14dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="UPDATE AVAILABLE"
+            android:textColor="?attr/appColorTextPrimary"
+            android:textSize="13sp"
+            android:fontFamily="sans-serif-medium" />
+
+        <TextView
+            android:id="@+id/updateVersion"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:textColor="?attr/appColorTextSecondary"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/updateNow"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/nothing_outline_pill"
+                android:gravity="center"
+                android:text="UPDATE NOW"
+                android:textColor="?attr/appColorTextPrimary"
+                android:textSize="11sp"
+                android:fontFamily="sans-serif-medium"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <TextView
+                android:id="@+id/updateLater"
+                android:layout_width="84dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/nothing_outline_pill"
+                android:gravity="center"
+                android:text="LATER"
+                android:textColor="?attr/appColorTextSecondary"
+                android:textSize="11sp"
+                android:fontFamily="sans-serif-medium"
+                android:clickable="true"
+                android:focusable="true" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Compatibility targets for the old hidden shortcuts; the visible dashboard uses the
+         direct Air7 feature tiles above. -->
+    <TextView
+        android:id="@+id/btnEqualizer"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/btnControls"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/btnNoiseControl"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/controlsPanel"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/btnControlsBack"
+            android:layout_width="1dp"
+            android:layout_height="1dp"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/noiseSheet"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:visibility="gone">
+
+        <View
+            android:id="@+id/noiseScrim"
+            android:layout_width="1dp"
+            android:layout_height="1dp" />
+
+        <TextView
+            android:id="@+id/btnNoiseClose"
+            android:layout_width="1dp"
+            android:layout_height="1dp" />
+
+        <TextView
+            android:id="@+id/btnAdvancedNoise"
+            android:layout_width="1dp"
+            android:layout_height="1dp" />
+    </FrameLayout>
+</LinearLayout>
+''')
+
+    # A small local vector illustration avoids loading a remote asset and never blocks first paint.
+    write("app/src/main/res/drawable/ic_airbuds7_hero.xml", '''<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp"
+    android:height="124dp"
+    android:viewportWidth="360"
+    android:viewportHeight="248">
+    <path android:fillColor="#00000000" android:strokeColor="#FF777777"
+        android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M78,107 C88,58 132,36 180,36 C228,36 272,58 282,107" />
+    <path android:fillColor="#FF252525" android:strokeColor="#FF8A8A8A"
+        android:strokeWidth="4" android:pathData="M52,129 C52,116 64,106 80,106 L280,106 C296,106 308,116 308,129 L298,196 C296,211 284,222 268,222 L92,222 C76,222 64,211 62,196 Z" />
+    <path android:fillColor="#FF3A3A3A" android:strokeColor="#FF8B8B8B"
+        android:strokeWidth="3" android:pathData="M65,125 C67,109 82,98 99,98 L261,98 C278,98 293,109 295,125 L291,143 L69,143 Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFAAAAAA"
+        android:strokeWidth="4" android:pathData="M90,151 L270,151" />
+    <path android:fillColor="#FFD71920" android:pathData="M170,184 a10,10 0,1 0,20 0 a10,10 0,1 0,-20 0" />
+    <path android:fillColor="#FFE7E7E7" android:strokeColor="#FF8D8D8D"
+        android:strokeWidth="3" android:pathData="M119,29 C105,28 97,39 98,52 L101,78 C102,93 111,102 125,101 C139,100 145,89 143,76 L140,50 C139,38 132,30 119,29 Z" />
+    <path android:fillColor="#FFE7E7E7" android:strokeColor="#FF8D8D8D"
+        android:strokeWidth="3" android:pathData="M241,29 C255,28 263,39 262,52 L259,78 C258,93 249,102 235,101 C221,100 215,89 217,76 L220,50 C221,38 228,30 241,29 Z" />
+    <path android:fillColor="#FFBEBEBE" android:pathData="M121,83 L121,132 C121,143 126,149 135,149 C144,149 149,142 149,132 L149,85 Z" />
+    <path android:fillColor="#FFBEBEBE" android:pathData="M239,83 L239,132 C239,143 234,149 225,149 C216,149 211,142 211,132 L211,85 Z" />
+    <path android:fillColor="#FF111111" android:pathData="M108,51 C113,42 126,42 132,52 L136,61 L109,65 Z" />
+    <path android:fillColor="#FF111111" android:pathData="M252,51 C247,42 234,42 228,52 L224,61 L251,65 Z" />
+</vector>
+''')
+
+    # The setup activity no longer launches on first run; remove its manifest registration so R8
+    # can strip the old wizard and its privacy-only onboarding screens from the final APK.
+    rel = "app/src/main/AndroidManifest.xml"
+    manifest = read(rel)
+    setup_entry = """        <activity
+            android:name=".ui.SetupActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+"""
+    if manifest.count(setup_entry) != 1:
+        raise RuntimeError("Could not remove the first-run SetupActivity manifest entry")
+    write(rel, manifest.replace(setup_entry, ""))
+
+    # Replace the large inherited Settings menu with just the two groups requested:
+    # appearance (Themes, colors & styles) and Privacy & updates.
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/SettingsActivity.kt"
+    settings = read(rel)
+    replace_section(
+        rel,
+        "    override fun onCreate(savedInstanceState: Bundle?) {",
+        "    private var themeSubtitle: android.widget.TextView? = null",
+        '''    override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeRes.select(this)
+        super.onCreate(savedInstanceState)
+
+        val root = SettingRowFactory.screen(this)
+        root.addView(SettingRowFactory.title(this, R.string.settings_title))
+
+        val themeRow = SettingRowFactory.build(
+            this, R.drawable.ic_palette, R.string.theme_title, 0,
+            SettingRowFactory.buildChevron(this)
+        ) { startActivity(Intent(this, ThemeActivity::class.java)) }
+        themeSubtitle = SettingRowFactory.subtitle(this, themeRow)
+
+        val privacyRow = SettingRowFactory.build(
+            this, R.drawable.ic_shield, R.string.about_privacy_title, R.string.settings_privacy_sub,
+            SettingRowFactory.buildChevron(this)
+        ) { startActivity(Intent(this, PrivacyActivity::class.java)) }
+
+        val updateRow = SettingRowFactory.build(
+            this, R.drawable.ic_update, R.string.row_update_title, R.string.update_row_desc,
+            SettingRowFactory.buildChevron(this)
+        ) { startActivity(Intent(this, UpdateActivity::class.java)) }
+
+        root.addView(SettingRowFactory.sectionLabel(this, R.string.settings_appearance))
+        root.addView(SettingRowFactory.card(this).apply { SettingRowFactory.addRow(this, themeRow) })
+        root.addView(SettingRowFactory.sectionLabel(this, R.string.settings_app))
+        root.addView(SettingRowFactory.card(this).apply {
+            SettingRowFactory.addRow(this, privacyRow)
+            SettingRowFactory.addRow(this, updateRow)
+        })
+        setContentView(SettingRowFactory.page(root))
+    }
+
+'''
+    )
+
+    # The UI uses real Air7 modes only: ANC, Transparency and Off. Adaptive remains understood
+    # by the protocol/status code, but maps to the ANC choice instead of a fake fourth tile.
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/MainActivity.kt"
+    main = read(rel)
+    replace_once(
+        rel,
+        '        "Adaptive" -> "Adaptive"',
+        '        "Adaptive" -> "ANC"'
+    )
+
+    # Theme/layout styling: keep the OLED palette and accent, but use rounded Nothing-style cards.
+    replace_once(
+        rel,
+        "        featureList.background = ThemeRes.group(this)\n        featureList.clipToOutline = true",
+        "        featureList.background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)\n" +
+        "        featureList.clipToOutline = false\n" +
+        "        findViewById<View>(R.id.spatialCard).background = ThemeRes.group(this)"
+    )
+
+
     print("Air7 pruning complete: OPPO/realme driver retained; Soundcore/Samsung paths removed from Android runtime build.")
     print("R8 minification/resource shrinking enabled; Rust JNI methods are explicitly kept.")
 
