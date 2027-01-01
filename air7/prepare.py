@@ -43,6 +43,33 @@ def main():
     catalog["whiteList"], catalog["soundcore"] = matches, []
     model_path.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
+    # Restrict discovery/setup pairing to the Air7 model name too. The generic upstream
+    # driver accepts the whole OPPO/realme UUID family; this app must not auto-connect
+    # to a different model just because it shares that protocol.
+    device_rel = "app/src/main/kotlin/com/spizganed/quickbuds/bluetooth/BudsDevice.kt"
+    device_source = read(root, device_rel)
+    old_detection = """    fun isBuds(context: Context, device: BluetoothDevice): Boolean = runCatching {
+        val uuids = device.uuids?.map { it.uuid.toString() }.orEmpty()
+        when (Brand.detect(uuids, device.name)) {
+            Brand.OPPO -> true
+            Brand.SOUNDCORE -> soundcoreModel(context, device.name)
+            null -> ModelCatalog.all(context).any { it.name == device.name }
+        }
+    }.getOrDefault(false)"""
+    new_detection = """    fun isBuds(context: Context, device: BluetoothDevice): Boolean = runCatching {
+        val name = device.name.orEmpty().lowercase().filter { it.isLetterOrDigit() }
+        name.isNotEmpty() && ModelCatalog.all(context).any { model ->
+            model.name.lowercase().filter { it.isLetterOrDigit() } == name
+        }
+    }.getOrDefault(false)"""
+    if device_source.count(old_detection) != 1:
+        raise RuntimeError("Could not find the upstream paired-device discovery function")
+    device_source = device_source.replace(old_detection, new_detection)
+    device_source = device_source.replace(
+        "import com.spizganed.quickbuds.protocol.Brand\n", ""
+    )
+    (root / device_rel).write_text(device_source, encoding="utf-8")
+
     # Distinct package, app version, and display name.
     g = read(root, "app/build.gradle.kts")
     old = "defaultConfig {\n        minSdk = 26"
