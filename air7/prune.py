@@ -979,7 +979,7 @@ impl Brand {
         raise RuntimeError("MainActivity import insertion point not unique")
     # No extra imports are required for the update card.
 
-    update_fields = '''    private var updateCardChecking = false
+    update_fields = r"""    private var updateCardChecking = false
     private val updateCardPoll = object : Runnable {
         override fun run() {
             checkForUpdateCard()
@@ -1014,7 +1014,7 @@ impl Brand {
         }.apply { isDaemon = true }.start()
     }
 
-'''
+"""
     main_marker = "    override fun onDestroy() {"
     if main.count(main_marker) != 1:
         raise RuntimeError("Could not insert update card logic in MainActivity")
