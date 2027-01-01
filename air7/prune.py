@@ -1912,7 +1912,7 @@ impl Brand {
         "        featureList.clipToOutline = false\n" +
         "        val nothingSurface = android.graphics.Color.rgb(20, 20, 20)\n" +
         "        findViewById<View>(R.id.batteryCard).background = ThemeRes.card(this, 22f, nothingSurface, true)\n" +
-        "        ancRow.background = ThemeRes.card(this, 22f, nothingSurface, true)\n" +
+
         "        findViewById<View>(R.id.spatialCard).background = ThemeRes.card(this, 22f, nothingSurface, true)"
     )
 
@@ -1941,6 +1941,15 @@ impl Brand {
     unused_hero = root / "app/src/main/res/drawable/ic_airbuds7_hero.xml"
     if unused_hero.exists():
         unused_hero.unlink()
+
+    # Reapply the Nothing dotted ANC panel after the legacy helper sets its own background.
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/MainActivity.kt"
+    replace_once(
+        rel,
+        "        SettingRowFactory.noiseCard(ancRow)\n",
+        "        SettingRowFactory.noiseCard(ancRow)\n" +
+        "        ancRow.background = ThemeRes.card(this, 22f, android.graphics.Color.rgb(20, 20, 20), true)\n"
+    )
 
     # Use the Nothing dot font consistently, including TextViews that had explicit
     # sans-serif overrides. The model selector is unnecessary in an Air7-only app.
