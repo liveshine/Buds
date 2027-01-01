@@ -1917,6 +1917,120 @@ impl Brand {
     )
 
 
+
+    # Remove the decorative earbud image at the top of the dashboard; show the device name
+    # and battery status directly instead, saving vertical space and drawing work.
+    rel = "app/src/main/res/layout/activity_main.xml"
+    dashboard = read(rel)
+    hero = '''                <ImageView
+                    android:id="@+id/air7Hero"
+                    android:layout_width="180dp"
+                    android:layout_height="124dp"
+                    android:layout_marginTop="2dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_airbuds7_hero"
+                    android:contentDescription="realme Buds Air7 earbuds and case" />
+
+'''
+    if dashboard.count(hero) != 1:
+        raise RuntimeError("Could not remove the dashboard earbud illustration")
+    dashboard = dashboard.replace(hero, "")
+    dashboard = dashboard.replace('android:paddingTop="14dp"', 'android:paddingTop="8dp"')
+    dashboard = dashboard.replace('android:paddingBottom="16dp"', 'android:paddingBottom="10dp"')
+    write(rel, dashboard)
+    unused_hero = root / "app/src/main/res/drawable/ic_airbuds7_hero.xml"
+    if unused_hero.exists():
+        unused_hero.unlink()
+
+
+
+    # ---------------- Ultra-fast Airbuds interactions ----------------
+    # Motion remains perceptible but finishes in roughly 30-60 ms.
+    # Do not shorten Bluetooth command retries, protocol waits, or background polling.
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/Motion.kt"
+    for old, new in [
+        ("const val PRESS_MS = 90L", "const val PRESS_MS = 30L"),
+        ("const val FAST_MS = 150L", "const val FAST_MS = 35L"),
+        ("const val STANDARD_MS = 220L", "const val STANDARD_MS = 45L"),
+        ("const val OPEN_MS = 280L", "const val OPEN_MS = 55L"),
+        ("const val CLOSE_MS = 200L", "const val CLOSE_MS = 40L"),
+        ("const val SPRING_MS = 320L", "const val SPRING_MS = 55L"),
+    ]:
+        replace_once(rel, old, new)
+
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/AncSegmentedView.kt"
+    for old, new in [
+        ("duration = 200", "duration = 45"),
+        ("duration = 320", "duration = 55"),
+        ("duration = if (to > 0f) 320 else 180", "duration = if (to > 0f) 55 else 35"),
+        ("duration = 250", "duration = 45"),
+        ("it.animatedFraction * 250f", "it.animatedFraction * 45f"),
+        ("animatePress(1f, 100)", "animatePress(1f, 30)"),
+        ("animatePress(0f, 150)", "animatePress(0f, 40)"),
+    ]:
+        replace_once(rel, old, new)
+
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/MainActivity.kt"
+    # The prune step above shortens the main card fade from 240 to 90 ms.
+    replace_once(rel, "private val CARD_ANIM_MS = 90L", "private val CARD_ANIM_MS = 35L")
+    replace_once(rel, "private const val LEVELS_OPEN_MS = 240L", "private const val LEVELS_OPEN_MS = 50L")
+    replace_once(rel, "private const val LEVELS_CLOSE_MS = 180L", "private const val LEVELS_CLOSE_MS = 40L")
+
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/ThemeRes.kt"
+    replace_once(rel, "            duration = 450", "            duration = 70")
+
+    # Theme palette switch and recreated screen should not wait on a long wipe.
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/ThemeActivity.kt"
+    theme_delay = "postDelayed({ ThemeRes.recreateFaded(this@ThemeActivity) }, 260)"
+    theme_count = read(rel).count(theme_delay)
+    if theme_count < 1:
+        raise RuntimeError("Could not find the theme screen recreation delay")
+    write(rel, read(rel).replace(theme_delay,
+        "postDelayed({ ThemeRes.recreateFaded(this@ThemeActivity) }, 80)"))
+
+    # Keep window and bottom-sheet animation duration in the same fast range.
+    xml_changes = {
+        "app/src/main/res/anim/sheet_in.xml": [
+            ('android:duration="150"', 'android:duration="35"'),
+            ('android:duration="280"', 'android:duration="55"'),
+        ],
+        "app/src/main/res/anim/sheet_out.xml": [
+            ('android:duration="160"', 'android:duration="35"'),
+        ],
+        "app/src/main/res/anim/glass_open_enter.xml": [
+            ('android:duration="240"', 'android:duration="40"'),
+            ('android:duration="300"', 'android:duration="55"'),
+        ],
+        "app/src/main/res/anim/glass_open_exit.xml": [
+            ('android:duration="220"', 'android:duration="35"'),
+            ('android:duration="260"', 'android:duration="45"'),
+        ],
+        "app/src/main/res/anim/glass_close_enter.xml": [
+            ('android:duration="220"', 'android:duration="35"'),
+            ('android:duration="260"', 'android:duration="45"'),
+        ],
+        "app/src/main/res/anim/glass_close_exit.xml": [
+            ('android:duration="180"', 'android:duration="35"'),
+            ('android:duration="200"', 'android:duration="40"'),
+        ],
+        "app/src/main/res/animator/widget_press.xml": [
+            ('android:duration="90"', 'android:duration="25"'),
+            ('android:duration="220"', 'android:duration="45"'),
+        ],
+        "app/src/main/res/values/widget_anim.xml": [
+            ('<integer name="widget_anim_ms">280</integer>', '<integer name="widget_anim_ms">55</integer>'),
+        ],
+    }
+    for rel, changes in xml_changes.items():
+        content = read(rel)
+        for old, new in changes:
+            count = content.count(old)
+            if count != 1:
+                raise RuntimeError(f"{rel}: expected one animation setting {old}, found {count}")
+            content = content.replace(old, new)
+        write(rel, content)
+
+
     print("Air7 pruning complete: OPPO/realme driver retained; Soundcore/Samsung paths removed from Android runtime build.")
     print("R8 minification/resource shrinking enabled; Rust JNI methods are explicitly kept.")
 
