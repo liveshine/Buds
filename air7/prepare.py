@@ -175,7 +175,7 @@ def main():
     s = s.replace('private const val CHANNEL_ID = "QuickBuds_Update"',
                   'private const val CHANNEL_ID = "AirBuds7_Update"')
     # Verify release payload integrity and ensure an update is signed for this exact package.
-    /**
+    signature_helpers = '''    /**
      * Returns hashes of the certificates that signed this exact APK. Use apkContentsSigners
      * for both installed and archived packages: signingCertificateHistory can contain an
      * older upload key after rotation and is not the identity of the APK being installed.
