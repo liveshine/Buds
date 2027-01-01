@@ -1052,11 +1052,11 @@ impl Brand {
     main = main.replace(old_check, '''        UpdateChecker.syncBackground(this)
         window.decorView.removeCallbacks(updateCardPoll)
         updateCardPoll.run()''')
-    pause = '''    override fun onPause() {
-        super.onPause()'''
-    pause_new = '''    override fun onPause() {
+    pause = """    override fun onPause() {
+        super.onPause()"""
+    pause_new = """    override fun onPause() {
         window.decorView.removeCallbacks(updateCardPoll)
-        super.onPause()'''
+        super.onPause()"""
     if main.count(pause) != 1:
         raise RuntimeError("Could not add update polling lifecycle cleanup")
     main = main.replace(pause, pause_new)
