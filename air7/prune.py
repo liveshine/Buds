@@ -2082,8 +2082,8 @@ impl Brand {
 
     replace_once(
         rel,
-        "        buildAnc()\n\n        tiles = findViewById<LinearLayout>(R.id.tiles)",
-        "        buildAnc()\n        setupConnectUi()\n\n        tiles = findViewById<LinearLayout>(R.id.tiles)"
+        "        tiles = findViewById<LinearLayout>(R.id.tiles)",
+        "        setupConnectUi()\n\n        tiles = findViewById<LinearLayout>(R.id.tiles)"
     )
 
     # Battery summary is compact in the Connect card; detailed rings stay hidden until expanded.
