@@ -327,31 +327,6 @@ export const SoundTab: React.FC<SoundTabProps> = ({
 
         <div className="flex items-center justify-between px-5 py-3.5">
           <div className="flex items-center gap-3">
-            <AudioLines className="h-4 w-4 text-[#8e8e93]" />
-            <div>
-              <div className="text-[14px] font-medium text-white">
-                Golden Sound
-              </div>
-              <div className="text-[11px] text-[#8e8e93]">
-                Ear-canal frequency compensation
-              </div>
-            </div>
-          </div>
-          <ToggleSwitch
-            checked={state.goldenSound}
-            accent="blue"
-            onChange={() =>
-              onUpdate((prev) => ({
-                ...prev,
-                goldenSound: !prev.goldenSound,
-              }))
-            }
-            label="Toggle Golden Sound"
-          />
-        </div>
-
-        <div className="flex items-center justify-between px-5 py-3.5">
-          <div className="flex items-center gap-3">
             <Volume2 className="h-4 w-4 text-[#8e8e93]" />
             <div>
               <div className="text-[14px] font-medium text-white">

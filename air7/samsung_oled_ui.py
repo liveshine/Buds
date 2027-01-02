@@ -220,6 +220,7 @@ def _write_drawables(root: Path) -> None:
         "ic_air7_nav_system": '<path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M4,6h16M4,12h16M4,18h16M9,4v4M15,10v4M10,16v4"/>',
         "ic_air7_nav_status": '<path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M6.5,7.5l11,9L12,21V3l5.5,4.5l-11,9"/>',
         "ic_air7_gamepad": '<path android:strokeColor="#FF8E8E93" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M6,11h4M8,9v4M15,11h0.01M18,11h0.01M5,6h14a3,3 0 0,1 3,3v5a4,4 0 0,1 -6.8,2.8L13,15h-2l-2.2,1.8A4,4 0 0,1 2,14V9a3,3 0 0,1 3,-3z"/>',
+        "ic_air7_back": '<path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.0" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M15,18l-6,-6l6,-6"/>',
         "ic_air7_hand": '<path android:strokeColor="#FF8E8E93" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M18,11V6a2,2 0 0,0 -4,0v4M14,10V4a2,2 0 0,0 -4,0v6M10,10V6a2,2 0 0,0 -4,0v8a6,6 0 0,0 12,0v-3a2,2 0 0,0 -4,0"/>',
     }
     for name, paths in icons.items():
@@ -341,6 +342,130 @@ class EqDialView @JvmOverloads constructor(
     )
 
 
+def _write_samsung_switch_kt(root: Path) -> None:
+    """Exact Samsung One UI toggle track & thumb drawn in fixed dp coordinates (zero stretch distortion)."""
+    _write(
+        root,
+        "app/src/main/kotlin/com/spizganed/quickbuds/ui/SamsungSwitch.kt",
+        """package com.spizganed.quickbuds.ui
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
+import android.widget.Switch
+
+class SamsungSwitchTrackDrawable(
+    context: Context,
+    private val onColor: Int
+) : Drawable() {
+
+    private val d = context.resources.displayMetrics.density
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private var checked = false
+
+    private fun dp(v: Float): Float = v * d
+
+    override fun isStateful(): Boolean = true
+
+    override fun onStateChange(state: IntArray): Boolean {
+        val next = android.R.attr.state_checked in state
+        if (next == checked) return false
+        checked = next
+        invalidateSelf()
+        return true
+    }
+
+    override fun draw(canvas: Canvas) {
+        val cy = bounds.exactCenterY()
+        val w = maxOf(bounds.width().toFloat(), dp(52f))
+        val h = dp(28f)
+        val left = bounds.exactCenterX() - w / 2f
+        val right = left + w
+        val top = cy - h / 2f
+        val bottom = cy + h / 2f
+        val radius = h / 2f
+
+        rect.set(left, top, right, bottom)
+        fillPaint.style = Paint.Style.FILL
+        fillPaint.color = if (checked) onColor else Color.rgb(44, 44, 48)
+        canvas.drawRoundRect(rect, radius, radius, fillPaint)
+
+        if (checked) {
+            markPaint.style = Paint.Style.FILL
+            markPaint.color = Color.argb(238, 255, 255, 255)
+            val barW = dp(1.8f)
+            val barH = dp(9.5f)
+            val barX = left + dp(11.5f)
+            rect.set(barX - barW / 2f, cy - barH / 2f, barX + barW / 2f, cy + barH / 2f)
+            canvas.drawRoundRect(rect, barW / 2f, barW / 2f, markPaint)
+        } else {
+            markPaint.style = Paint.Style.STROKE
+            markPaint.strokeWidth = dp(1.5f)
+            markPaint.color = Color.argb(120, 255, 255, 255)
+            canvas.drawCircle(right - dp(12.0f), cy, dp(3.7f), markPaint)
+        }
+    }
+
+    override fun getIntrinsicWidth(): Int = (52f * d).toInt()
+    override fun getIntrinsicHeight(): Int = (28f * d).toInt()
+    override fun setAlpha(alpha: Int) { fillPaint.alpha = alpha; markPaint.alpha = alpha }
+    override fun setColorFilter(cf: ColorFilter?) { fillPaint.colorFilter = cf; markPaint.colorFilter = cf }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
+class SamsungSwitchThumbDrawable(context: Context) : Drawable() {
+    private val d = context.resources.displayMetrics.density
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(72, 0, 0, 0)
+        style = Paint.Style.FILL
+    }
+    private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        style = Paint.Style.FILL
+    }
+
+    private fun dp(v: Float): Float = v * d
+
+    override fun draw(canvas: Canvas) {
+        val cx = bounds.exactCenterX()
+        val cy = bounds.exactCenterY()
+        val r = dp(11f)
+        canvas.drawCircle(cx, cy + dp(0.8f), r + dp(0.6f), shadowPaint)
+        canvas.drawCircle(cx, cy, r, thumbPaint)
+    }
+
+    override fun getIntrinsicWidth(): Int = (28f * d).toInt()
+    override fun getIntrinsicHeight(): Int = (28f * d).toInt()
+    override fun setAlpha(alpha: Int) { thumbPaint.alpha = alpha }
+    override fun setColorFilter(cf: ColorFilter?) { thumbPaint.colorFilter = cf }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
+fun Switch.applySamsungStyle(onColor: Int = Color.rgb(45, 130, 255)) {
+    showText = false
+    splitTrack = false
+    trackDrawable = SamsungSwitchTrackDrawable(context, onColor)
+    thumbDrawable = SamsungSwitchThumbDrawable(context)
+    thumbTintList = null
+    trackTintList = null
+    background = null
+    switchMinWidth = (52f * resources.displayMetrics.density).toInt()
+    minWidth = switchMinWidth
+    minimumHeight = (32f * resources.displayMetrics.density).toInt()
+}
+""",
+    )
+
+
 def _write_activity_main_xml(root: Path) -> None:
     _write(
         root,
@@ -361,11 +486,11 @@ def _write_activity_main_xml(root: Path) -> None:
         <!-- Compact OLED App Bar matching web companion -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="56dp"
+            android:layout_height="50dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:paddingStart="18dp"
-            android:paddingEnd="10dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="8dp"
             android:background="#000000">
 
             <TextView
@@ -442,9 +567,9 @@ def _write_activity_main_xml(root: Path) -> None:
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:paddingBottom="88dp">
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="24dp">
 
                 <!-- Update Available Card -->
                 <LinearLayout
@@ -516,20 +641,20 @@ def _write_activity_main_xml(root: Path) -> None:
                     <FrameLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp">
+                        android:layout_marginTop="0dp">
 
                         <LinearLayout
                             android:id="@+id/batteryCard"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="76dp"
+                            android:layout_marginTop="62dp"
                             android:background="@drawable/air7_oled_card"
                             android:orientation="vertical"
                             android:gravity="center_horizontal"
                             android:paddingStart="20dp"
                             android:paddingEnd="20dp"
-                            android:paddingTop="68dp"
-                            android:paddingBottom="20dp">
+                            android:paddingTop="60dp"
+                            android:paddingBottom="18dp">
 
                             <TextView
                                 android:id="@+id/deviceNameText"
@@ -720,8 +845,8 @@ def _write_activity_main_xml(root: Path) -> None:
 
                         <!-- Silky-smooth multi-density realme Buds Air7 pair render -->
                         <ImageView
-                            android:layout_width="216dp"
-                            android:layout_height="132dp"
+                            android:layout_width="206dp"
+                            android:layout_height="122dp"
                             android:layout_gravity="top|center_horizontal"
                             android:adjustViewBounds="true"
                             android:scaleType="fitCenter"
@@ -1150,7 +1275,7 @@ def _write_activity_main_xml(root: Path) -> None:
                             android:fontFamily="sans-serif" />
                     </LinearLayout>
 
-                    <!-- Real Audio Enhancements Card (Spatial Audio, Golden Sound, Volume Enhancer) -->
+                    <!-- Real Audio Enhancements Card (Spatial Audio & Volume Enhancer — Air7 064812 has no Golden Sound) -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -1173,32 +1298,6 @@ def _write_activity_main_xml(root: Path) -> None:
                             </LinearLayout>
                             <Switch
                                 android:id="@+id/air7SpatialSwitch"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:showText="false"
-                                android:splitTrack="false"
-                                android:switchMinWidth="52dp"
-                                android:track="@drawable/air7_switch_track_blue"
-                                android:thumb="@drawable/air7_switch_thumb" />
-                        </LinearLayout>
-
-                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#232327" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:paddingStart="20dp"
-                            android:paddingEnd="18dp"
-                            android:paddingTop="14dp"
-                            android:paddingBottom="14dp">
-                            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_air7_waveform" android:contentDescription="@null" />
-                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp" android:orientation="vertical">
-                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Golden Sound" android:textColor="#FFFFFF" android:textSize="14sp" android:fontFamily="sans-serif-medium" />
-                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ear-canal frequency compensation" android:textColor="#8E8E93" android:textSize="11sp" android:fontFamily="sans-serif" />
-                            </LinearLayout>
-                            <Switch
-                                android:id="@+id/air7GoldenSwitch"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:showText="false"
@@ -1727,7 +1826,7 @@ def _write_activity_main_xml(root: Path) -> None:
                             android:focusable="true">
                             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
                                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Settings &amp; App Updates" android:textColor="#FFFFFF" android:textSize="14sp" android:fontFamily="sans-serif-medium" />
-                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Updates, notifications, privacy &amp; theme" android:textColor="#8E8E93" android:textSize="11.5sp" android:fontFamily="sans-serif" />
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Alerts, connection, updates &amp; privacy" android:textColor="#8E8E93" android:textSize="11.5sp" android:fontFamily="sans-serif" />
                             </LinearLayout>
                             <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_air7_chevron" android:contentDescription="@null" />
                         </LinearLayout>
@@ -1749,11 +1848,11 @@ def _write_activity_main_xml(root: Path) -> None:
             </LinearLayout>
         </com.spizganed.quickbuds.ui.FadingScrollView>
 
-        <!-- Fixed Android Bottom Navigation Bar (Sound | System | Status — EXACT website match!) -->
+        <!-- Fixed Android Bottom Navigation Bar (Sound | System | Status — flush edge-to-edge!) -->
         <LinearLayout
             android:id="@+id/air7BottomNav"
             android:layout_width="match_parent"
-            android:layout_height="64dp"
+            android:layout_height="60dp"
             android:orientation="horizontal"
             android:background="#0A0A0C"
             android:gravity="center_vertical">
@@ -1902,6 +2001,18 @@ def _patch_theme_res(root: Path) -> None:
         "        p.edit().putString(KEY_ACTIVE, OLED).putBoolean(KEY_AUTO, true).putBoolean(KEY_WALLPAPER, true).apply()",
         "        p.edit().putString(KEY_ACTIVE, OLED).putBoolean(KEY_AUTO, false).putBoolean(KEY_WALLPAPER, false).apply()",
     )
+    _replace_once(
+        root,
+        pal_rel,
+        "    fun active(c: Context): Palette {\n        val id = activeId(c)\n        if (id in builtInIds()) return builtIn(c, id)\n        return custom(c).firstOrNull { it.id == id } ?: builtIn(c, OLED)\n    }",
+        "    fun active(c: Context): Palette = builtIn(c, OLED)",
+    )
+    _replace_once(
+        root,
+        pal_rel,
+        "    fun auto(c: Context) = prefs(c).getBoolean(KEY_AUTO, false)",
+        "    fun auto(c: Context) = false",
+    )
 
     # 2. Update Theme.App.OLED tokens in themes.xml and strip @font/doto globally
     themes_rel = "app/src/main/res/values/themes.xml"
@@ -2023,92 +2134,18 @@ def _patch_theme_res(root: Path) -> None:
             background = if (main) ThemeRes.pill(activity, if (oled) 0xFFFFFFFF.toInt() else ThemeRes.palette(activity).accent, 999f) else ThemeRes.quietPill(activity, 999f)""",
     )
 
-    # 5. Unify SettingRowFactory switches (solid Sony/Samsung pill switch everywhere!), dividers & headings
+    # 5. Unify SettingRowFactory switches (SamsungSwitch canvas pill everywhere), dividers, back headerBar & headings
     srf_rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/SettingRowFactory.kt"
-    _replace_once(
-        root,
-        srf_rel,
-        """    private fun styleMaterial(context: Context, sw: Switch) = sw.apply {
-        val p = ThemeRes.palette(context)
-        val dp = { v: Float -> ThemeRes.dp(context, v) }
-        val checkedState = intArrayOf(android.R.attr.state_checked)
-        // Glass: a pale accent is darkened for the track, or the white thumb vanishes on it.
-        val onTrack = if (p.glass && Palette.luminance(p.accent) > 0.45) Palette.blend(p.accent, android.graphics.Color.BLACK, 0.35f) else p.accent
-        trackDrawable = android.graphics.drawable.StateListDrawable().apply {
-            setEnterFadeDuration(160); setExitFadeDuration(160)
-            // Glass: a tinted track and a white thumb that keeps its size, as the system's own glass switch.
-            addState(checkedState, ThemeRes.shape(context, onTrack, null, ThemeRes.FULL).apply { setSize(dp(52f), dp(32f)) })
-            addState(intArrayOf(), (if (p.glass) ThemeRes.shape(context, if (p.glassLight) 0x3314152B else 0x4D0A0A28, p.outline, ThemeRes.FULL, 1f)
-                else ThemeRes.shape(context, p.container, p.textSecondary, ThemeRes.FULL, 2f)).apply { setSize(dp(52f), dp(32f)) })
-        }
-        // A plain disc with no padding: Switch shifts a thumb outward by its padding (an inset
-        // drawable's knob passed the track's end). The box is half the track wide, as Switch makes
-        // itself twice the thumb's width; the disc's centre is 16dp from the track end it sits at.
-        // One thumb for both states, drawn from where the Switch's own animation has put its box: the disc glides
-        // from 16dp to 36dp, grows and changes colour on the way (so a toggle animates, not snaps).
-        val off = if (p.glass) android.graphics.Color.WHITE else p.textSecondary
-        val on = if (p.glass) android.graphics.Color.WHITE else p.onAccent
-        val offR = if (p.glass) 13f else 8f
-        val onR = if (p.glass) 13f else 12f
-        thumbDrawable = object : android.graphics.drawable.Drawable() {
-            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-            private val shade = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-            private var waiting = false
-            private var stretch = 0f
-            private var anim: android.animation.ValueAnimator? = null
-            override fun isStateful() = true
-            override fun onStateChange(state: IntArray): Boolean {
-                val wait = android.R.attr.state_activated in state
-                if (wait == waiting) return false
-                waiting = wait
-                anim?.cancel()
-                anim = android.animation.ValueAnimator.ofFloat(stretch, if (wait) dp(8f).toFloat() else 0f).apply {
-                    duration = Motion.STANDARD_MS
-                    interpolator = Motion.STANDARD
-                    addUpdateListener { stretch = it.animatedValue as Float; invalidateSelf() }
-                    start()
-                }
-                return true
-            }
-            override fun draw(c: android.graphics.Canvas) {
-                val host = callback as? View
-                val pad = host?.paddingLeft ?: 0
-                // From the left edge; right to left, "on" is the left side.
-                val at = ((bounds.left - pad) / dp(26f).toFloat()).coerceIn(0f, 1f)
-                val t = if (host?.layoutDirection == View.LAYOUT_DIRECTION_RTL) 1f - at else at
-                val cx = pad + dp(16f) + at * dp(20f)
-                val cy = bounds.exactCenterY()
-                val r = dp(offR + (onR - offR) * t).toFloat()
-                if (p.glass) {
-                    shade.shader = android.graphics.RadialGradient(cx, cy + dp(1.5f), r + dp(5f),
-                        intArrayOf(0x4D000000, 0x4D000000, 0), floatArrayOf(0f, r / (r + dp(5f)), 1f), android.graphics.Shader.TileMode.CLAMP)
-                    c.drawCircle(cx, cy + dp(1.5f), r + dp(5f), shade)
-                }
-                paint.color = androidx.core.graphics.ColorUtils.blendARGB(off, on, t)
-                c.drawRoundRect(cx - r - stretch * at, cy - r, cx + r + stretch * (1f - at), cy + r, r, r, paint)
-            }
-            override fun getIntrinsicWidth() = dp(26f)
-            override fun getIntrinsicHeight() = dp(32f)
-            override fun setAlpha(alpha: Int) { paint.alpha = alpha }
-            override fun setColorFilter(cf: android.graphics.ColorFilter?) { paint.colorFilter = cf }
-            @Deprecated("Deprecated in Java")
-            override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
-        }
-        thumbTintList = null
-        trackTintList = null
-        switchMinWidth = dp(52f)
-    }""",
-        """    private fun styleMaterial(context: Context, sw: Switch) = sw.apply {
-        val dp = { v: Float -> ThemeRes.dp(context, v) }
-        showText = false
-        splitTrack = false
-        trackDrawable = context.getDrawable(R.drawable.air7_switch_track_blue)
-        thumbDrawable = context.getDrawable(R.drawable.air7_switch_thumb)
-        thumbTintList = null
-        trackTintList = null
-        switchMinWidth = dp(52f)
-    }""",
+    srf_p = root / srf_rel
+    srf_s = srf_p.read_text(encoding="utf-8")
+    sm_start = srf_s.index("    private fun styleMaterial(context: Context, sw: Switch) = sw.apply {")
+    sm_end = srf_s.index("\n    /** A switch row bound to a boolean in the app prefs.", sm_start)
+    srf_s = (
+        srf_s[:sm_start]
+        + "    private fun styleMaterial(context: Context, sw: Switch) = sw.apply {\n        applySamsungStyle()\n    }\n"
+        + srf_s[sm_end:]
     )
+    srf_p.write_text(srf_s, encoding="utf-8")
     _replace_once(
         root,
         srf_rel,
@@ -2119,8 +2156,9 @@ def _patch_theme_res(root: Path) -> None:
             return@apply
         }""",
         """        if (ThemeRes.material(context)) {
+            // Pure OLED hairline divider inside cards (matching main screen cards).
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ThemeRes.dp(context, 1f).coerceAtLeast(1))
-                .apply { marginStart = ThemeRes.dp(context, 18f); marginEnd = marginStart }
+                .apply { marginStart = ThemeRes.dp(context, 16f); marginEnd = marginStart }
             setBackgroundColor(0xFF232327.toInt())
             return@apply
         }""",
@@ -2128,19 +2166,84 @@ def _patch_theme_res(root: Path) -> None:
     _replace_once(
         root,
         srf_rel,
-        """        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (ThemeRes.glass(context)) 32f else if (ThemeRes.material(context)) 30f else 26f)""",
-        """        setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)""",
+        """    fun title(context: Context, textRes: Int): TextView = WholeWords(context).apply {
+        setText(textRes)
+        setTextColor(ThemeRes.color(context, R.attr.appColorTextPrimary))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (ThemeRes.glass(context)) 32f else if (ThemeRes.material(context)) 30f else 26f)
+        typeface = ThemeRes.headline(context)
+        setPadding(ThemeRes.dp(context, 4f), 0, 0, ThemeRes.dp(context, 12f))
+    }""",
+        """    fun title(context: Context, textRes: Int): TextView = WholeWords(context).apply {
+        setText(textRes)
+        setTextColor(ThemeRes.color(context, R.attr.appColorTextPrimary))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        setPadding(ThemeRes.dp(context, 4f), 0, 0, ThemeRes.dp(context, 12f))
+    }
+
+    /** Sub-screen top bar with crisp white back chevron and 20sp OLED title. */
+    fun headerBar(context: Context, textRes: Int, onTitle: ((TextView) -> Unit)? = null): LinearLayout {
+        val dp = { v: Float -> ThemeRes.dp(context, v) }
+        val headingView = title(context, textRes).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setPadding(0, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        onTitle?.invoke(headingView)
+        val back = android.widget.ImageButton(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(40f), dp(40f)).apply {
+                marginEnd = dp(6f)
+            }
+            setBackgroundResource(R.drawable.air7_ripple_circle)
+            setImageResource(R.drawable.ic_air7_back)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+            contentDescription = "Back"
+            setOnClickListener { (context as? android.app.Activity)?.finish() }
+        }
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(12f))
+            addView(back)
+            addView(headingView)
+        }
+    }""",
     )
     _replace_once(
         root,
         srf_rel,
-        """        val material = ThemeRes.material(context)
+        """    fun sectionLabel(context: Context, textRes: Int): TextView = TextView(context).apply {
+        setText(textRes)
+        val material = ThemeRes.material(context)
         setTextColor(ThemeRes.color(context, if (material) R.attr.appColorAccent else R.attr.appColorTextSecondary))
         if (material) typeface = ThemeRes.medium(context)
-        textSize = 14f""",
-        """        setTextColor(0xFF8E8E93.toInt())
-        typeface = ThemeRes.medium(context)
-        textSize = 13.5f""",
+        textSize = 14f
+        val dp = { v: Float -> ThemeRes.dp(context, v) }
+        setPadding(dp(4f), dp(16f), 0, dp(8f))
+    }""",
+        """    fun sectionLabel(context: Context, textRes: Int): TextView = TextView(context).apply {
+        setText(textRes)
+        setTextColor(0xFF8E8E93.toInt())
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        textSize = 13.5f
+        val dp = { v: Float -> ThemeRes.dp(context, v) }
+        setPadding(dp(4f), dp(16f), 0, dp(8f))
+    }""",
+    )
+    _replace_once(
+        root,
+        srf_rel,
+        """    fun screen(context: Context): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundColor(ThemeRes.color(context, R.attr.appColorBg))
+        ThemeRes.screenPadding(this)
+    }""",
+        """    fun screen(context: Context): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundColor(ThemeRes.color(context, R.attr.appColorBg))
+        ThemeRes.screenPadding(this, sideDp = 14f, vertDp = 10f)
+    }""",
     )
 
     # 6. Unify AncSegmentedView textOnly segmented control (Left | Right tabs in GestureActivity & EqActivity)
@@ -2220,8 +2323,256 @@ def _patch_theme_res(root: Path) -> None:
     )
 
 
+def _patch_settings_and_subscreens(root: Path) -> None:
+    """Replace SettingsActivity with clean AirBuds 7 OLED settings (zero ThemeActivity/Wallpaper/Glass) and add back headers."""
+    settings_rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/SettingsActivity.kt"
+    _replace_once(
+        root,
+        settings_rel,
+        """    override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeRes.select(this)
+        super.onCreate(savedInstanceState)
+
+        val root = SettingRowFactory.screen(this)
+        root.addView(SettingRowFactory.title(this, R.string.settings_title))
+
+        val themeRow = SettingRowFactory.build(
+            this, R.drawable.ic_palette, R.string.theme_title, 0,
+            SettingRowFactory.buildChevron(this)
+        ) { startActivity(Intent(this, ThemeActivity::class.java)) }
+        themeSubtitle = SettingRowFactory.subtitle(this, themeRow)
+
+        val privacyRow = SettingRowFactory.build(
+            this, R.drawable.ic_shield, R.string.about_privacy_title, R.string.settings_privacy_sub,
+            SettingRowFactory.buildChevron(this)
+        ) { startActivity(Intent(this, PrivacyActivity::class.java)) }
+
+        val updateRow = SettingRowFactory.build(
+            this, R.drawable.ic_update, R.string.row_update_title, R.string.update_row_desc,
+            SettingRowFactory.buildChevron(this)
+        ) { startActivity(Intent(this, UpdateActivity::class.java)) }
+
+        root.addView(SettingRowFactory.sectionLabel(this, R.string.settings_appearance))
+        root.addView(SettingRowFactory.card(this).apply { SettingRowFactory.addRow(this, themeRow) })
+        root.addView(SettingRowFactory.sectionLabel(this, R.string.settings_app))
+        root.addView(SettingRowFactory.card(this).apply {
+            SettingRowFactory.addRow(this, privacyRow)
+            SettingRowFactory.addRow(this, updateRow)
+        })
+        setContentView(SettingRowFactory.page(root))
+    }""",
+        """    override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeRes.select(this)
+        super.onCreate(savedInstanceState)
+
+        val root = SettingRowFactory.screen(this)
+        root.addView(SettingRowFactory.headerBar(this, R.string.settings_title))
+
+        fun section(labelRes: Int, vararg rows: android.view.View) {
+            root.addView(SettingRowFactory.sectionLabel(this, labelRes))
+            val card = SettingRowFactory.card(this)
+            rows.forEach { SettingRowFactory.addRow(card, it) }
+            root.addView(card)
+        }
+
+        fun link(icon: Int, title: Int, sub: Int, onClick: () -> Unit) =
+            SettingRowFactory.build(this, icon, title, sub, SettingRowFactory.buildChevron(this), onClick = onClick)
+
+        fun toggle(icon: Int, title: Int, sub: Int, key: String, default: Boolean) =
+            SettingRowFactory.prefSwitch(this, icon, title, sub, key, default)
+
+        val prefs = getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE)
+        val ancConnectRow = link(R.drawable.ic_connect_mode, R.string.settings_anc_connect_title, 0) {
+            showAncOnConnectSheet()
+        }
+        ancConnectSubtitle = SettingRowFactory.subtitle(this, ancConnectRow)
+
+        val connectPopupSw = SettingRowFactory.buildSwitch(
+            this,
+            prefs.getBoolean(KEY_CONNECT_POPUP, false) && canPopup()
+        )
+        connectPopupSw.setOnCheckedChangeListener { _, on ->
+            if (revertingConnectPopup) return@setOnCheckedChangeListener
+            if (!on) {
+                prefs.edit().putBoolean(KEY_CONNECT_POPUP, false).apply()
+            } else if (Settings.canDrawOverlays(this)) {
+                prefs.edit().putBoolean(KEY_CONNECT_POPUP, true).apply()
+            } else {
+                pendingConnectPopup = true
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            }
+        }
+        connectPopupSwitch = connectPopupSw
+        val connectPopupRow = SettingRowFactory.build(
+            this, R.drawable.ic_popup, R.string.settings_connect_popup_title,
+            R.string.settings_connect_popup_sub, connectPopupSw
+        ) { connectPopupSw.performClick() }
+
+        val languageRow = link(R.drawable.ic_language, R.string.settings_language_title, 0) {
+            startActivity(Intent(this, LanguageActivity::class.java))
+        }
+        languageSubtitle = SettingRowFactory.subtitle(this, languageRow)
+
+        val version = UpdateChecker.installed(this)
+        val updateRow = link(R.drawable.ic_update, R.string.row_update_title, 0) {
+            startActivity(Intent(this, UpdateActivity::class.java))
+        }
+        SettingRowFactory.subtitle(this, updateRow).text =
+            SettingRowFactory.described(getString(R.string.update_row_desc), getString(R.string.settings_update_sub, version))
+
+        section(
+            R.string.problem_cat_connection,
+            backgroundRow(this).also { background = it },
+            connectPopupRow
+        )
+        section(
+            R.string.anc_section,
+            ancConnectRow,
+            toggle(R.drawable.ic_anc, R.string.settings_anc_pick_title, R.string.settings_anc_pick_sub, KEY_ANC_PICK_FIRST, false),
+            link(R.drawable.ic_mode_transparency, R.string.settings_tile_title, R.string.settings_cycle_sub) {
+                startActivity(Intent(this, NoiseCycleActivity::class.java))
+            }
+        )
+        section(
+            R.string.problem_cat_battery,
+            link(R.drawable.ic_notifications, R.string.setup_perm_notif, R.string.settings_notif_sub) {
+                startActivity(Intent(this, NotificationSettingsActivity::class.java))
+            },
+            link(R.drawable.ic_warning, R.string.lowbat_title, R.string.lowbat_main_sub) {
+                startActivity(Intent(this, LowBatteryActivity::class.java))
+            },
+            toggle(R.drawable.ic_battery, R.string.settings_clear_battery_title, R.string.settings_clear_battery_sub, BudsService.PREF_CLEAR_BATTERY, false)
+        )
+        section(
+            R.string.settings_app,
+            languageRow,
+            toggle(R.drawable.ic_haptics, R.string.settings_haptics_title, R.string.settings_haptics_sub, KEY_HAPTICS, true),
+            updateRow,
+            link(R.drawable.ic_shield, R.string.about_privacy_title, R.string.settings_privacy_sub) {
+                startActivity(Intent(this, PrivacyActivity::class.java))
+            },
+            link(R.drawable.ic_info, R.string.settings_about_title, R.string.settings_about_sub) {
+                startActivity(Intent(this, AboutActivity::class.java))
+            }
+        )
+        setContentView(SettingRowFactory.page(root))
+    }""",
+    )
+
+    # Consistent crisp OLED back bar on every reachable AirBuds 7 sub-screen
+    sub_headers = [
+        ("app/src/main/kotlin/com/spizganed/quickbuds/ui/EqActivity.kt",
+         "        root.addView(SettingRowFactory.title(this, R.string.eq_title))",
+         "        root.addView(SettingRowFactory.headerBar(this, R.string.eq_title))"),
+        ("app/src/main/kotlin/com/spizganed/quickbuds/ui/GestureActivity.kt",
+         "        root.addView(SettingRowFactory.title(this, R.string.gesture_title))",
+         "        root.addView(SettingRowFactory.headerBar(this, R.string.gesture_title))"),
+        ("app/src/main/kotlin/com/spizganed/quickbuds/ui/DualDeviceActivity.kt",
+         "        root.addView(SettingRowFactory.title(this, title))",
+         "        root.addView(SettingRowFactory.headerBar(this, title))"),
+        ("app/src/main/kotlin/com/spizganed/quickbuds/ui/PrivacyActivity.kt",
+         "        root.addView(SettingRowFactory.title(this, R.string.about_privacy_title))",
+         "        root.addView(SettingRowFactory.headerBar(this, R.string.about_privacy_title))"),
+        ("app/src/main/kotlin/com/spizganed/quickbuds/ui/UpdateActivity.kt",
+         "        root.addView(SettingRowFactory.title(this, R.string.update_title))",
+         "        root.addView(SettingRowFactory.headerBar(this, R.string.update_title))"),
+        ("app/src/main/kotlin/com/spizganed/quickbuds/ui/NotificationSettingsActivity.kt",
+         "        root.addView(SettingRowFactory.title(this, R.string.setup_perm_notif))",
+         "        root.addView(SettingRowFactory.headerBar(this, R.string.setup_perm_notif))"),
+        ("app/src/main/kotlin/com/spizganed/quickbuds/ui/LowBatteryActivity.kt",
+         "        root.addView(SettingRowFactory.title(this, R.string.lowbat_title))",
+         "        root.addView(SettingRowFactory.headerBar(this, R.string.lowbat_title))"),
+        ("app/src/main/kotlin/com/spizganed/quickbuds/widget/NoiseCycleActivity.kt",
+         "        root.addView(SettingRowFactory.title(this, if (id != WidgetSettings.NO_ID) R.string.widget_cycle else R.string.settings_tile_title))",
+         "        root.addView(SettingRowFactory.headerBar(this, if (id != WidgetSettings.NO_ID) R.string.widget_cycle else R.string.settings_tile_title))"),
+        ("app/src/main/kotlin/com/spizganed/quickbuds/ui/LanguageActivity.kt",
+         "        heading = SettingRowFactory.title(this, R.string.settings_language_title)\n        root.addView(heading)",
+         "        root.addView(SettingRowFactory.headerBar(this, R.string.settings_language_title) { heading = it })"),
+        ("app/src/main/kotlin/com/spizganed/quickbuds/ui/AboutActivity.kt",
+         "        val root = SettingRowFactory.screen(this)",
+         "        val root = SettingRowFactory.screen(this)\n        root.addView(SettingRowFactory.headerBar(this, R.string.settings_about_title))"),
+    ]
+    for sub_rel, old, new in sub_headers:
+        _replace_once(root, sub_rel, old, new)
+
+
 def _patch_main_activity(root: Path) -> None:
     rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/MainActivity.kt"
+
+    # Force pure OLED Black defaults (air7OledCleanV6) & never let PaletteStore auto-flip to light mode
+    _replace_once(
+        root,
+        rel,
+        """        val air7Look = getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE)
+        if (!air7Look.getBoolean("air7OledCleanV5", false)) {
+            air7Look.edit()
+                .putBoolean("styleNothing", false)
+                .putBoolean("styleGlass", false)
+                .putString("paletteActive", PaletteStore.OLED)
+                .putBoolean("paletteAuto", false)
+                .putBoolean("paletteWallpaper", false)
+                .remove("paletteAccentLast")
+                .remove("paletteAccent_oled")
+                .putBoolean("air7OledCleanV5", true)
+                .apply()
+            ThemeRes.invalidate()
+        }
+        val connectPrefs = getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE)
+        if (!connectPrefs.getBoolean("air7ConnectUiV1", false)) {
+            connectPrefs.edit()
+                .putBoolean("styleNothing", false)
+                .putBoolean("styleGlass", false)
+                .putBoolean("air7ConnectUiV1", true)
+                .apply()
+        }
+        // Light mode uses White; dark mode uses the existing dark preset (OLED by default).
+        PaletteStore.setAuto(this, true)""",
+        """        val air7Look = getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE)
+        if (!air7Look.getBoolean("air7OledCleanV6", false)) {
+            air7Look.edit()
+                .putBoolean("styleNothing", false)
+                .putBoolean("styleGlass", false)
+                .putString("paletteActive", PaletteStore.OLED)
+                .putBoolean("paletteAuto", false)
+                .putBoolean("paletteWallpaper", false)
+                .remove("paletteAccentLast")
+                .remove("paletteAccent_oled")
+                .putBoolean("air7ConnectUiV1", true)
+                .putBoolean("air7OledCleanV6", true)
+                .apply()
+            ThemeRes.invalidate()
+        }
+        PaletteStore.setAuto(this, false)""",
+    )
+
+    # Remove Golden Sound legacy references in MainActivity
+    _replace_once(
+        root,
+        rel,
+        "        if (!connected) { hiresSwitch?.snapFromBuds(false); spatialSwitch?.snapFromBuds(false); goldenSwitch?.snapFromBuds(false); windSwitch?.snapFromBuds(false) }",
+        "        if (!connected) { hiresSwitch?.snapFromBuds(false); spatialSwitch?.snapFromBuds(false); windSwitch?.snapFromBuds(false) }",
+    )
+    _replace_once(
+        root,
+        rel,
+        """        states[Feature.GOLDEN_SOUND]?.let { v ->
+            goldenSwitch?.let { setSwitchFromBuds(it, v == 1) }
+        }
+""",
+        "",
+    )
+    _replace_once(
+        root,
+        rel,
+        "            Feature.GOLDEN_SOUND -> { sw = goldenSwitch; sub = goldenSubtitle }\n",
+        "",
+    )
+    _replace_once(
+        root,
+        rel,
+        "            Feature.GOLDEN_SOUND -> sub?.setText(R.string.row_golden_sub)\n",
+        "",
+    )
 
     # Keep Connected subtitle cleanly as "Connected · Active" (matching website & Samsung reference)
     _replace_once(
@@ -2295,6 +2646,72 @@ def _patch_main_activity(root: Path) -> None:
         )""",
     )
 
+    # Full-screen edge-to-edge insets (zero double-padding squeeze, zero bottom gap under air7BottomNav)
+    _replace_once(
+        root,
+        rel,
+        """    private fun applyThemeTints() {
+        ThemeRes.screenPadding(mainLayout)
+        // The bottom padding belongs to the scrolling content, not to the screen: a card scrolls under the edge instead of being
+        // cut off above a gap, and the last card clears the system bar.
+        val scroll = findViewById<android.widget.ScrollView>(R.id.mainScroll)
+        scroll.clipToPadding = false
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(mainLayout) { v, insets ->
+            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            val side = ThemeRes.dp(this, 16f)
+            v.setPadding(side + bars.left, ThemeRes.dp(this, 16f) + bars.top, side + bars.right, 0)
+            scroll.setPadding(0, 0, 0, ThemeRes.dp(this, 20f) + bars.bottom)
+            insets
+        }
+        connPill.background = ThemeRes.ripple(this, ThemeRes.iconButton(this, 16f))
+        btnDevTools.background = ThemeRes.ripple(this, ThemeRes.iconButton(this))
+        btnSettings.background = ThemeRes.ripple(this, ThemeRes.iconButton(this))
+        batteryCard.background = ThemeRes.group(this)
+        featureList.background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+        featureList.clipToOutline = false
+        val nothingSurface = android.graphics.Color.rgb(20, 20, 20)
+        findViewById<View>(R.id.batteryCard).background = ThemeRes.card(this, 22f, nothingSurface, true)
+        findViewById<View>(R.id.spatialCard).background = ThemeRes.card(this, 22f, nothingSurface, true)
+        SettingRowFactory.noiseCard(ancRow)
+        applyConnectUiTheme()
+        ancRow.background = ThemeRes.card(this, 22f, android.graphics.Color.rgb(20, 20, 20), true)
+        connText.typeface = ThemeRes.medium(this)
+        deviceNameText.typeface = ThemeRes.medium(this)
+        // Material: header icons in on-surface-variant, as Google's icon buttons.
+        val headerIcon = ThemeRes.color(this, if (ThemeRes.material(this)) R.attr.appColorTextSecondary else R.attr.appColorAccent)
+        btnDevTools.setImageDrawable(ThemeRes.tint(this, R.drawable.ic_dev_tools, headerIcon))
+        btnSettings.setImageDrawable(ThemeRes.tint(this, R.drawable.ic_settings_cog, headerIcon))
+    }""",
+        """    private fun applyThemeTints() {
+        val scroll = findViewById<android.widget.ScrollView>(R.id.mainScroll)
+        scroll.clipToPadding = false
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(mainLayout) { v, insets ->
+            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            v.setPadding(bars.left, bars.top, bars.right, 0)
+            scroll.setPadding(0, 0, 0, 0)
+            findViewById<View>(R.id.air7BottomNav)?.let { nav ->
+                val lp = nav.layoutParams
+                val baseH = ThemeRes.dp(this@MainActivity, 60f)
+                if (lp != null && lp.height != baseH + bars.bottom) {
+                    lp.height = baseH + bars.bottom
+                    nav.layoutParams = lp
+                }
+                nav.setPadding(0, 0, 0, bars.bottom)
+            }
+            insets
+        }
+        androidx.core.view.ViewCompat.requestApplyInsets(mainLayout)
+        batteryCard.setBackgroundResource(R.drawable.air7_oled_card)
+        featureList.background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+        featureList.clipToOutline = false
+        applyConnectUiTheme()
+        connText.typeface = ThemeRes.medium(this)
+        deviceNameText.typeface = ThemeRes.medium(this)
+        btnSettings.setImageResource(R.drawable.ic_air7_more_vert)
+        btnSettings.setColorFilter(android.graphics.Color.WHITE)
+    }""",
+    )
+
     # Keep OLED dark surfaces and clean solid white/dark colors regardless of light/dark setting
     _replace_once(
         root,
@@ -2304,8 +2721,7 @@ def _patch_main_activity(root: Path) -> None:
         batteryCard.background = connectSurface(connectCardFill, 25f)
         styleConnectDeviceHeader()
         ancRow.background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)""",
-        """        val connectCardFill = android.graphics.Color.rgb(22, 22, 24)
-        val oledText = android.graphics.Color.WHITE
+        """        val oledText = android.graphics.Color.WHITE
         val oledSub = android.graphics.Color.rgb(142, 142, 147)
         window.decorView.setBackgroundColor(android.graphics.Color.BLACK)
         findViewById<View>(R.id.mainLayout)?.setBackgroundColor(android.graphics.Color.BLACK)
@@ -2340,37 +2756,56 @@ def _patch_main_activity(root: Path) -> None:
     _replace_once(
         root,
         rel,
-        """            val thumbChecked = if (p.isLight) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+        """        findViewById<android.widget.Switch>(R.id.bluetoothSwitch).apply {
+            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+            val thumbChecked = if (p.isLight) android.graphics.Color.WHITE else android.graphics.Color.BLACK
             val thumbOff = if (p.isLight) android.graphics.Color.WHITE else android.graphics.Color.LTGRAY
             val trackChecked = if (p.isLight) android.graphics.Color.BLACK else android.graphics.Color.WHITE
             val trackOff = if (p.isLight) android.graphics.Color.LTGRAY else android.graphics.Color.DKGRAY
             thumbTintList = android.content.res.ColorStateList(states, intArrayOf(thumbChecked, thumbOff))
-            trackTintList = android.content.res.ColorStateList(states, intArrayOf(trackChecked, trackOff))""",
-        """            thumbTintList = null
-            trackTintList = null""",
+            trackTintList = android.content.res.ColorStateList(states, intArrayOf(trackChecked, trackOff))
+        }""",
+        """        findViewById<android.widget.Switch>(R.id.bluetoothSwitch).apply {
+            applySamsungStyle(android.graphics.Color.rgb(217, 48, 37))
+        }""",
     )
 
-    # 3-Node Connected Rail active/inactive painting (solid white glowing circle + crisp outline)
     _replace_once(
         root,
         rel,
-        """        val selectedFill = if (p.isLight) android.graphics.Color.rgb(91, 91, 91)
+        """        findViewById<View>(R.id.moreControls).background = ThemeRes.card(this, 20f, connectCardFill, true)
+        findViewById<View>(R.id.featureList).background = ThemeRes.card(this, 20f, connectCardFill, true)""",
+        """        findViewById<View>(R.id.moreControls).background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+        findViewById<View>(R.id.featureList).background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)""",
+    )
+
+    # 3-Node Connected Rail active/inactive painting (solid white glowing circle + crisp outline; works immediately on tap!)
+    _replace_once(
+        root,
+        rel,
+        """    private fun paintConnectModes(mode: String) {
+        val p = ThemeRes.palette(this)
+        val active = if (connectedUi != true) "" else when (mode) {
+            "Transparency" -> "transparency"
+            "Off" -> "off"
+            else -> "anc"
+        }
+        val selectedFill = if (p.isLight) android.graphics.Color.rgb(91, 91, 91)
             else android.graphics.Color.rgb(238, 238, 238)
         val idleFill = if (p.isLight) android.graphics.Color.rgb(231, 231, 231)
             else android.graphics.Color.rgb(55, 55, 55)
         val selectedIcon = if (p.isLight) android.graphics.Color.WHITE else android.graphics.Color.BLACK
         val idleIcon = if (p.isLight) android.graphics.Color.rgb(75, 75, 75)
-            else android.graphics.Color.rgb(205, 205, 205)""",
-        """        val selectedFill = android.graphics.Color.WHITE
-        val idleFill = android.graphics.Color.rgb(13, 13, 15)
-        val selectedIcon = android.graphics.Color.rgb(10, 10, 12)
-        val idleIcon = android.graphics.Color.rgb(142, 142, 147)""",
-    )
-
-    _replace_once(
-        root,
-        rel,
-        """            button.background = android.graphics.drawable.GradientDrawable().apply {
+            else android.graphics.Color.rgb(205, 205, 205)
+        val modes = listOf(
+            Triple("anc", R.id.modeAnc, R.id.modeLabelAnc),
+            Triple("transparency", R.id.modeTransparency, R.id.modeLabelTransparency),
+            Triple("off", R.id.modeOff, R.id.modeLabelOff)
+        )
+        modes.forEach { (key, buttonId, labelId) ->
+            val selected = connectedUi == true && key == active
+            val button = findViewById<ImageButton>(buttonId)
+            button.background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
                 setColor(if (selected) selectedFill else idleFill)
             }
@@ -2378,8 +2813,30 @@ def _patch_main_activity(root: Path) -> None:
             findViewById<TextView>(labelId).apply {
                 setTextColor(if (selected) p.text else p.textSecondary)
                 typeface = if (selected) ThemeRes.medium(this@MainActivity) else ThemeRes.regular(this@MainActivity)
-            }""",
-        """            button.background = android.graphics.drawable.GradientDrawable().apply {
+            }
+        }
+    }""",
+        """    private fun paintConnectModes(mode: String) {
+        val isOnline = (connectedUi == true) || WidgetStateStore.read(this).connected
+        val active = if (!isOnline) "" else when {
+            ancAwaitingPick -> "anc"
+            mode == "Transparency" -> "transparency"
+            mode == "Off" -> "off"
+            else -> "anc"
+        }
+        val selectedFill = android.graphics.Color.WHITE
+        val idleFill = android.graphics.Color.rgb(13, 13, 15)
+        val selectedIcon = android.graphics.Color.rgb(10, 10, 12)
+        val idleIcon = android.graphics.Color.rgb(142, 142, 147)
+        val modes = listOf(
+            Triple("anc", R.id.modeAnc, R.id.modeLabelAnc),
+            Triple("transparency", R.id.modeTransparency, R.id.modeLabelTransparency),
+            Triple("off", R.id.modeOff, R.id.modeLabelOff)
+        )
+        modes.forEach { (key, buttonId, labelId) ->
+            val selected = isOnline && key == active
+            val button = findViewById<ImageButton>(buttonId)
+            button.background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
                 setColor(if (selected) selectedFill else idleFill)
                 if (!selected) setStroke(ThemeRes.dp(this@MainActivity, 1f), android.graphics.Color.rgb(44, 44, 50))
@@ -2388,46 +2845,87 @@ def _patch_main_activity(root: Path) -> None:
             findViewById<TextView>(labelId).apply {
                 setTextColor(if (selected) android.graphics.Color.WHITE else android.graphics.Color.rgb(142, 142, 147))
                 typeface = if (selected) android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL) else android.graphics.Typeface.DEFAULT
-            }""",
+            }
+        }
+    }""",
     )
 
-    # Segmented 4-level ANC Strength Bar — exact match to website (NO blank ovals!)
+    # Segmented 4-level ANC Strength Bar — exact match to website & hides cleanly when Off or Transparency is active
     _replace_once(
         root,
         rel,
-        """        val activeBar = if (p.isLight) android.graphics.Color.rgb(93, 93, 93)
+        """    private fun paintConnectLevels(mode: String) {
+        val p = ThemeRes.palette(this)
+        val activeBar = if (p.isLight) android.graphics.Color.rgb(93, 93, 93)
             else android.graphics.Color.rgb(235, 235, 235)
         val idleBar = if (p.isLight) android.graphics.Color.rgb(224, 224, 224)
-            else android.graphics.Color.rgb(63, 63, 63)""",
-        """        val activeBar = android.graphics.Color.rgb(42, 42, 47)
-        val idleBar = android.graphics.Color.TRANSPARENT""",
-    )
-
-    _replace_once(
-        root,
-        rel,
-        """                cornerRadius = ThemeRes.dp(this@MainActivity, 20f).toFloat()
+            else android.graphics.Color.rgb(63, 63, 63)
+        val options = listOf(
+            Triple("ANC-Light", R.id.levelBarLow, R.id.levelLabelLow),
+            Triple("ANC-Medium", R.id.levelBarMid, R.id.levelLabelMid),
+            Triple("ANC-Deep", R.id.levelBarHigh, R.id.levelLabelHigh),
+            Triple(AncModes.SMART, R.id.levelBarAdaptive, R.id.levelLabelAdaptive)
+        )
+        options.forEach { (target, barId, labelId) ->
+            val selected = connectedUi == true && mode == target
+            val bar = findViewById<View>(barId)
+            bar.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = ThemeRes.dp(this@MainActivity, 20f).toFloat()
                 setColor(if (selected) activeBar else idleBar)
             }
             findViewById<TextView>(labelId).apply {
                 setTextColor(if (selected) p.text else p.textSecondary)
                 typeface = if (selected) ThemeRes.medium(this@MainActivity) else ThemeRes.regular(this@MainActivity)
-            }""",
-        """                cornerRadius = ThemeRes.dp(this@MainActivity, 10f).toFloat()
+            }
+        }
+    }""",
+        """    private fun paintConnectLevels(mode: String) {
+        val isOnline = (connectedUi == true) || WidgetStateStore.read(this).connected
+        val showLevels = !isOnline || ancAwaitingPick || (mode != "Off" && mode != "Transparency")
+        findViewById<View>(R.id.ancLevelsRow)?.visibility =
+            if (showLevels) View.VISIBLE else View.GONE
+        val activeBar = android.graphics.Color.rgb(42, 42, 47)
+        val idleBar = android.graphics.Color.TRANSPARENT
+        val options = listOf(
+            Triple("ANC-Light", R.id.levelBarLow, R.id.levelLabelLow),
+            Triple("ANC-Medium", R.id.levelBarMid, R.id.levelLabelMid),
+            Triple("ANC-Deep", R.id.levelBarHigh, R.id.levelLabelHigh),
+            Triple(AncModes.SMART, R.id.levelBarAdaptive, R.id.levelLabelAdaptive)
+        )
+        options.forEach { (target, barId, labelId) ->
+            val selected = isOnline && mode == target
+            val bar = findViewById<View>(barId)
+            bar.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = ThemeRes.dp(this@MainActivity, 10f).toFloat()
                 setColor(if (selected) activeBar else idleBar)
             }
             findViewById<TextView>(labelId).apply {
                 setTextColor(if (selected) android.graphics.Color.WHITE else android.graphics.Color.rgb(142, 142, 147))
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            }""",
+            }
+        }
+    }""",
     )
 
-    # Keep clean settings overflow icon untinted by ThemeRes dot icon wrapper
+    # Optimistic immediate glow when tapping Active Noise Canceling / Off / Ambient Sound / Mild..AUTO
     _replace_once(
         root,
         rel,
-        "        btnSettings.setImageDrawable(ThemeRes.tint(this, R.drawable.ic_settings_cog, headerIcon))",
-        "        btnSettings.setImageResource(R.drawable.ic_air7_more_vert)\n        btnSettings.setColorFilter(android.graphics.Color.WHITE)",
+        """    private fun selectAnc(mode: String) {
+        if (!::manager.isInitialized) return
+        ancAwaitingPick = false
+        manager.sendAnc(mode)
+    }""",
+        """    private fun selectAnc(mode: String) {
+        if (!::manager.isInitialized) return
+        ancAwaitingPick = false
+        activeAncMode = mode
+        paintConnectModes(mode)
+        paintConnectLevels(mode)
+        manager.sendAnc(mode)
+    }""",
     )
 
     # Inject live state sync inside onFeatureStates so every new Air7 toggle stays truthful
@@ -2547,24 +3045,24 @@ def _patch_main_activity(root: Path) -> None:
             startActivity(Intent(this, GestureActivity::class.java))
         }
 
-        // Bind real Air7 feature switches
-        fun bindSwitch(id: Int, onChange: (Boolean) -> Unit) {
+        // Bind real Air7 feature switches with native canvas Samsung One UI switches (zero Golden Sound)
+        fun bindSwitch(id: Int, onColor: Int, onChange: (Boolean) -> Unit) {
             findViewById<Switch>(id)?.apply {
-                thumbTintList = null
-                trackTintList = null
+                applySamsungStyle(onColor)
                 setOnCheckedChangeListener { _, checked ->
                     if (!air7Syncing) runWhenConnected { onChange(checked) }
                 }
             }
         }
-        bindSwitch(R.id.air7WindSwitch) { on -> manager.setFeature(Feature.WIND_NOISE, on) }
-        bindSwitch(R.id.air7SpatialSwitch) { on -> setSpatial(if (on) 1 else 0) }
-        bindSwitch(R.id.air7GoldenSwitch) { on -> manager.setFeature(Feature.GOLDEN_SOUND, on) }
-        bindSwitch(R.id.air7VolumeSwitch) { on -> manager.setFeature(Feature.VOCAL_ENHANCE, on) }
-        bindSwitch(R.id.air7WearSwitch) { on -> manager.setFeature(Feature.AUTO_PLAY_PAUSE, on) }
-        bindSwitch(R.id.air7GameSwitch) { on -> toggleGameMode(on) }
-        bindSwitch(R.id.air7AutoAnswerSwitch) { on -> manager.setFeature(Feature.AUTO_ANSWER, on) }
-        bindSwitch(R.id.air7HiresSwitch) { on -> manager.setFeature(Feature.HIRES_CODEC, on) }
+        val samsungBlue = android.graphics.Color.rgb(45, 130, 255)
+        val samsungGreen = android.graphics.Color.rgb(7, 181, 82)
+        bindSwitch(R.id.air7WindSwitch, samsungBlue) { on -> manager.setFeature(Feature.WIND_NOISE, on) }
+        bindSwitch(R.id.air7SpatialSwitch, samsungBlue) { on -> setSpatial(if (on) 1 else 0) }
+        bindSwitch(R.id.air7VolumeSwitch, samsungBlue) { on -> manager.setFeature(Feature.VOCAL_ENHANCE, on) }
+        bindSwitch(R.id.air7WearSwitch, samsungGreen) { on -> manager.setFeature(Feature.AUTO_PLAY_PAUSE, on) }
+        bindSwitch(R.id.air7GameSwitch, samsungGreen) { on -> toggleGameMode(on) }
+        bindSwitch(R.id.air7AutoAnswerSwitch, samsungGreen) { on -> manager.setFeature(Feature.AUTO_ANSWER, on) }
+        bindSwitch(R.id.air7HiresSwitch, samsungBlue) { on -> manager.setFeature(Feature.HIRES_CODEC, on) }
 
         // Status tab utilities (real QuickBuds sheets & activities)
         findViewById<View>(R.id.air7BtnFind)?.setOnClickListener {
@@ -2611,7 +3109,6 @@ def _patch_main_activity(root: Path) -> None:
         try {
             states[Feature.WIND_NOISE]?.let { findViewById<Switch>(R.id.air7WindSwitch)?.isChecked = it == 1 }
             states[Feature.SPATIAL_SOUND]?.let { findViewById<Switch>(R.id.air7SpatialSwitch)?.isChecked = it == 1 }
-            states[Feature.GOLDEN_SOUND]?.let { findViewById<Switch>(R.id.air7GoldenSwitch)?.isChecked = it == 1 }
             states[Feature.VOCAL_ENHANCE]?.let { findViewById<Switch>(R.id.air7VolumeSwitch)?.isChecked = it == 1 }
             states[Feature.AUTO_PLAY_PAUSE]?.let { findViewById<Switch>(R.id.air7WearSwitch)?.isChecked = it == 1 }
             states[Capabilities.gameModeId(this)]?.let { findViewById<Switch>(R.id.air7GameSwitch)?.isChecked = it == 1 }
@@ -2640,6 +3137,8 @@ def apply(root: Path) -> None:
     _copy_assets(root, assets_dir)
     _write_drawables(root)
     _write_eq_dial_view(root)
+    _write_samsung_switch_kt(root)
     _write_activity_main_xml(root)
     _patch_theme_res(root)
+    _patch_settings_and_subscreens(root)
     _patch_main_activity(root)

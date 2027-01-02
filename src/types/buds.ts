@@ -64,7 +64,6 @@ export interface BudsState {
   ancLevel: AncLevel;
   windNoiseReduction: boolean;
   spatialAudio: boolean; // Real 064812 hardware: spatialToggle On/Off only
-  goldenSound: boolean; // Real 064812 feature: personalized ear-canal tuning
   eqPreset: EqPresetId;
   customEq: EqBands;
   dynamicBass: number; // -5 to +5

@@ -40,7 +40,10 @@ def main():
     matches = [m for m in catalog.get("whiteList", []) if m.get("id") == MODEL_ID]
     if len(matches) != 1 or matches[0].get("name") != "realme Buds Air7":
         raise RuntimeError("Expected the realme Buds Air7 profile with ID 064812")
-    catalog["whiteList"], catalog["soundcore"] = matches, []
+    air7 = dict(matches[0])
+    air7["confirmed"] = [f for f in air7.get("confirmed", []) if f != "golden"]
+    air7["noHearing"] = 1
+    catalog["whiteList"], catalog["soundcore"] = [air7], []
     model_path.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     # Restrict discovery/setup pairing to the Air7 model name too. The generic upstream

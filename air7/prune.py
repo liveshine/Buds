@@ -2155,6 +2155,7 @@ impl Brand {
         "        SettingRowFactory.noiseCard(ancRow)\n        applyConnectUiTheme()\n"
     )
 
+    main = read(rel)
     insert_at = "    private var levelsOpen = false"
     if main.count(insert_at) != 1:
         raise RuntimeError("Could not insert Connect UI helpers after buildAnc()")

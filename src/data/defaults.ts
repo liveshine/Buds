@@ -111,7 +111,6 @@ export const DEFAULT_BUDS_STATE: BudsState = {
   ancLevel: 'deep',
   windNoiseReduction: true,
   spatialAudio: false,
-  goldenSound: true,
   eqPreset: 'serenade',
   customEq: [1, 2, 1, 2, 3, 2],
   dynamicBass: 3,
