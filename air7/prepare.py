@@ -57,9 +57,16 @@ def main():
         }
     }.getOrDefault(false)"""
     new_detection = """    fun isBuds(context: Context, device: BluetoothDevice): Boolean = runCatching {
-        val uuids = device.uuids?.map { it.uuid.toString() }.orEmpty()
-        Brand.detect(uuids, device.name) == Brand.OPPO ||
-            ModelCatalog.all(context).any { it.name.equals(device.name, ignoreCase = true) }
+        // This build contains one model only. Match its paired Bluetooth name before reading
+        // optional SDP UUIDs: on some Android devices UUID access is delayed or unavailable
+        // until after the app has already discovered the bonded device.
+        val name = device.name?.trim().orEmpty()
+        ModelCatalog.all(context).any { model ->
+            val expected = model.name.trim()
+            name.equals(expected, ignoreCase = true) ||
+                name.startsWith(expected + "-", ignoreCase = true) ||
+                name.startsWith(expected + " ", ignoreCase = true)
+        }
     }.getOrDefault(false)"""
     if device_source.count(old_detection) != 1:
         raise RuntimeError("Could not find the upstream paired-device discovery function")
