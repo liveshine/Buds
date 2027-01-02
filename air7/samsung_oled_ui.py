@@ -36,6 +36,11 @@ def _copy_assets(root: Path, assets_dir: Path) -> None:
         "buds_air7_right.png",
         "buds_air7_case_open.png",
         "buds_air7_case_closed.png",
+        "buds_air7_titan_pair.png",
+        "buds_air7_titan_left.png",
+        "buds_air7_titan_right.png",
+        "buds_air7_titan_case_open.png",
+        "buds_air7_titan_case_closed.png",
     )
     for bucket in ("nodpi", "xhdpi", "xxhdpi", "xxxhdpi"):
         src_dir = assets_dir if bucket == "nodpi" else assets_dir / bucket
@@ -466,6 +471,436 @@ fun Switch.applySamsungStyle(onColor: Int = Color.rgb(45, 130, 255)) {
     )
 
 
+def _write_air7_color_store_kt(root: Path) -> None:
+    """Tracks each Air7 pair by Bluetooth MAC address & alias (Pine Green vs Titanium Grey)."""
+    _write(
+        root,
+        "app/src/main/kotlin/com/spizganed/quickbuds/ui/Air7ColorStore.kt",
+        """package com.spizganed.quickbuds.ui
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.content.Context
+import android.os.Build
+import com.spizganed.quickbuds.R
+import com.spizganed.quickbuds.bluetooth.BudsDevice
+
+object Air7ColorStore {
+    const val COLOR_GREEN = "green"
+    const val COLOR_TITAN = "titan"
+
+    private const val PREFS = "Air7PairAppearance"
+    private const val KEY_ACTIVE_MAC = "active_mac"
+    private const val KEY_KNOWN_MACS = "known_macs"
+    private const val KEY_GLOBAL_COLOR = "global_color"
+    private const val PREFIX_COLOR = "mac_color_"
+    private const val PREFIX_ALIAS = "mac_alias_"
+
+    data class PairInfo(
+        val mac: String,
+        val alias: String,
+        val color: String
+    )
+
+    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    @SuppressLint("MissingPermission")
+    fun deviceAlias(device: BluetoothDevice?): String? {
+        if (device == null) return null
+        return runCatching {
+            val a = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) device.alias else null
+            a?.takeIf { it.isNotBlank() } ?: device.name?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
+    private fun inferColorFromName(name: String?): String? {
+        val n = name?.lowercase().orEmpty()
+        return when {
+            n.contains("titan") || n.contains("grey") || n.contains("gray") ||
+                n.contains("silver") || n.contains("sliver") || n.contains("black") ||
+                n.contains("dark") -> COLOR_TITAN
+            n.contains("green") || n.contains("pine") || n.contains("moss") ||
+                n.contains("mint") -> COLOR_GREEN
+            else -> null
+        }
+    }
+
+    fun normalizeMac(mac: String?): String? = mac?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+
+    fun knownMacs(c: Context): List<String> {
+        val saved = prefs(c).getString(KEY_KNOWN_MACS, "")?.split(",")
+            ?.mapNotNull { normalizeMac(it) }.orEmpty()
+        return saved.distinct()
+    }
+
+    private fun recordMac(c: Context, mac: String): List<String> {
+        val list = (listOf(mac) + knownMacs(c)).distinct().take(6)
+        prefs(c).edit().putString(KEY_KNOWN_MACS, list.joinToString(",")).apply()
+        return list
+    }
+
+    @SuppressLint("MissingPermission")
+    fun onDeviceSeen(c: Context, device: BluetoothDevice) {
+        val mac = normalizeMac(device.address) ?: return
+        val alias = deviceAlias(device)
+        val p = prefs(c)
+        val prior = knownMacs(c)
+        val updatedList = recordMac(c, mac)
+        val edit = p.edit().putString(KEY_ACTIVE_MAC, mac)
+        if (!alias.isNullOrBlank()) edit.putString(PREFIX_ALIAS + mac, alias)
+        if (!p.contains(PREFIX_COLOR + mac)) {
+            val fromName = inferColorFromName(alias)
+            val assigned = fromName ?: run {
+                val otherMac = updatedList.firstOrNull { it != mac } ?: prior.firstOrNull { it != mac }
+                val otherColor = otherMac?.let { p.getString(PREFIX_COLOR + it, null) }
+                if (otherColor == COLOR_GREEN) COLOR_TITAN else COLOR_GREEN
+            }
+            edit.putString(PREFIX_COLOR + mac, assigned)
+        }
+        edit.apply()
+    }
+
+    fun activeMac(c: Context): String? {
+        return normalizeMac(prefs(c).getString(KEY_ACTIVE_MAC, null))
+            ?: normalizeMac(BudsDevice.savedAddress(c))
+            ?: knownMacs(c).firstOrNull()
+    }
+
+    fun setActiveMac(c: Context, mac: String) {
+        val norm = normalizeMac(mac) ?: return
+        recordMac(c, norm)
+        prefs(c).edit().putString(KEY_ACTIVE_MAC, norm).apply()
+        c.getSharedPreferences(ThemeRes.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString("budsAddress", norm).apply()
+    }
+
+    fun colorFor(c: Context, mac: String? = activeMac(c)): String {
+        val p = prefs(c)
+        val norm = normalizeMac(mac)
+        if (norm != null) {
+            p.getString(PREFIX_COLOR + norm, null)?.let { return it }
+            inferColorFromName(p.getString(PREFIX_ALIAS + norm, null))?.let { return it }
+        }
+        return p.getString(KEY_GLOBAL_COLOR, COLOR_GREEN) ?: COLOR_GREEN
+    }
+
+    fun setColor(c: Context, color: String, mac: String? = activeMac(c)) {
+        val target = if (color == COLOR_TITAN) COLOR_TITAN else COLOR_GREEN
+        val norm = normalizeMac(mac)
+        val edit = prefs(c).edit().putString(KEY_GLOBAL_COLOR, target)
+        if (norm != null) {
+            recordMac(c, norm)
+            edit.putString(PREFIX_COLOR + norm, target)
+        }
+        edit.apply()
+    }
+
+    fun displayTitle(c: Context, mac: String? = activeMac(c)): String {
+        val norm = normalizeMac(mac)
+        if (norm != null) {
+            prefs(c).getString(PREFIX_ALIAS + norm, null)
+                ?.takeIf { it.isNotBlank() }
+                ?.let { return it }
+        }
+        return c.getString(R.string.default_device_name)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun knownPairs(c: Context): List<PairInfo> {
+        runCatching {
+            BudsDevice.candidates(c).forEach { dev ->
+                val norm = normalizeMac(dev.address) ?: return@forEach
+                val alias = deviceAlias(dev)
+                val p = prefs(c)
+                if (!p.contains(PREFIX_COLOR + norm)) {
+                    onDeviceSeen(c, dev)
+                } else if (!alias.isNullOrBlank() && p.getString(PREFIX_ALIAS + norm, null) != alias) {
+                    p.edit().putString(PREFIX_ALIAS + norm, alias).apply()
+                }
+            }
+        }
+        val active = activeMac(c)
+        val macs = ((if (active != null) listOf(active) else emptyList()) + knownMacs(c)).distinct()
+        return macs.map { m ->
+            PairInfo(
+                mac = m,
+                alias = displayTitle(c, m),
+                color = colorFor(c, m)
+            )
+        }
+    }
+
+    fun isTitan(c: Context, mac: String? = activeMac(c)) = colorFor(c, mac) == COLOR_TITAN
+
+    fun colorLabel(color: String): String =
+        if (color == COLOR_TITAN) "Titanium Grey" else "Pine Green"
+
+    fun pairDrawable(c: Context, mac: String? = activeMac(c)): Int =
+        if (isTitan(c, mac)) R.drawable.buds_air7_titan_pair else R.drawable.buds_air7_pair
+
+    fun leftDrawable(c: Context, mac: String? = activeMac(c)): Int =
+        if (isTitan(c, mac)) R.drawable.buds_air7_titan_left else R.drawable.buds_air7_left
+
+    fun rightDrawable(c: Context, mac: String? = activeMac(c)): Int =
+        if (isTitan(c, mac)) R.drawable.buds_air7_titan_right else R.drawable.buds_air7_right
+
+    fun caseOpenDrawable(c: Context, mac: String? = activeMac(c)): Int =
+        if (isTitan(c, mac)) R.drawable.buds_air7_titan_case_open else R.drawable.buds_air7_case_open
+
+    fun caseClosedDrawable(c: Context, mac: String? = activeMac(c)): Int =
+        if (isTitan(c, mac)) R.drawable.buds_air7_titan_case_closed else R.drawable.buds_air7_case_closed
+}
+""",
+    )
+
+
+def _write_notification_renderer_kt(root: Path) -> None:
+    """Writes Fast-Pair-style notification_battery.xml & anti-aliased bitmap renderer."""
+    _write(
+        root,
+        "app/src/main/res/layout/notification_battery.xml",
+        """<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="2dp"
+    android:paddingBottom="4dp">
+
+    <TextView
+        android:id="@+id/n_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:singleLine="true"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/n_col_l"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/n_ring_l"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:contentDescription="Left earbud" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/n_batt_l"
+                    android:layout_width="11dp"
+                    android:layout_height="15dp"
+                    android:contentDescription="@null" />
+
+                <TextView
+                    android:id="@+id/n_pct_l"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/n_col_c"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/n_ring_c"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:contentDescription="Charging case" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/n_batt_c"
+                    android:layout_width="11dp"
+                    android:layout_height="15dp"
+                    android:contentDescription="@null" />
+
+                <TextView
+                    android:id="@+id/n_pct_c"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/n_col_r"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/n_ring_r"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:contentDescription="Right earbud" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/n_batt_r"
+                    android:layout_width="11dp"
+                    android:layout_height="15dp"
+                    android:contentDescription="@null" />
+
+                <TextView
+                    android:id="@+id/n_pct_r"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
+""",
+    )
+    _write(
+        root,
+        "app/src/main/kotlin/com/spizganed/quickbuds/ui/BudsNotificationRenderer.kt",
+        """package com.spizganed.quickbuds.ui
+
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+
+object BudsNotificationRenderer {
+
+    private fun isNight(context: Context): Boolean {
+        val mask = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return mask != Configuration.UI_MODE_NIGHT_NO
+    }
+
+    /** Crisp frosted circular badge (#D6D8DC) housing the anti-aliased Air7 earbud or case render. */
+    fun badgeBitmap(context: Context, drawableRes: Int, isCase: Boolean): Bitmap {
+        val size = 168
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(214, 216, 220)
+            style = Paint.Style.FILL
+        }
+        val r = size / 2f
+        canvas.drawCircle(r, r, r, bgPaint)
+
+        val raw = BitmapFactory.decodeResource(context.resources, drawableRes)
+        if (raw != null) {
+            val targetSpan = if (isCase) size * 0.74f else size * 0.70f
+            val scale = minOf(targetSpan / raw.width.toFloat(), targetSpan / raw.height.toFloat())
+            val w = (raw.width * scale).toInt().coerceAtLeast(1)
+            val h = (raw.height * scale).toInt().coerceAtLeast(1)
+            val scaled = Bitmap.createScaledBitmap(raw, w, h, true)
+            val imgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val left = (size - w) / 2f
+            val top = (size - h) / 2f
+            canvas.drawBitmap(scaled, left, top, imgPaint)
+            if (scaled !== raw) scaled.recycle()
+            raw.recycle()
+        }
+        return out
+    }
+
+    /** Crisp filled vertical battery glyph beside each percentage label. */
+    fun batteryBitmap(context: Context, pct: Int): Bitmap {
+        val w = 36
+        val h = 48
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val darkBg = isNight(context)
+        val trackColor = if (darkBg) Color.argb(85, 255, 255, 255) else Color.argb(65, 32, 33, 36)
+        val fillColor = when {
+            pct < 0 -> trackColor
+            pct <= 20 -> Color.rgb(234, 67, 53)
+            darkBg -> Color.rgb(242, 243, 245)
+            else -> Color.rgb(32, 33, 36)
+        }
+
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = trackColor
+            style = Paint.Style.FILL
+        }
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = fillColor
+            style = Paint.Style.FILL
+        }
+
+        val capRect = RectF(12f, 2f, 24f, 6.5f)
+        canvas.drawRoundRect(capRect, 2f, 2f, if (pct >= 96) fillPaint else trackPaint)
+
+        val bodyRect = RectF(6f, 6.5f, 30f, 45f)
+        canvas.drawRoundRect(bodyRect, 5f, 5f, trackPaint)
+
+        if (pct > 0) {
+            val clamped = pct.coerceIn(0, 100) / 100f
+            val bodyH = bodyRect.height()
+            val fillTop = bodyRect.bottom - bodyH * clamped
+            canvas.save()
+            val path = android.graphics.Path().apply {
+                addRoundRect(bodyRect, 5f, 5f, android.graphics.Path.Direction.CW)
+            }
+            canvas.clipPath(path)
+            canvas.drawRect(bodyRect.left, fillTop, bodyRect.right, bodyRect.bottom, fillPaint)
+            canvas.restore()
+        }
+        return out
+    }
+}
+""",
+    )
+
+
 def _write_activity_main_xml(root: Path) -> None:
     _write(
         root,
@@ -505,15 +940,9 @@ def _write_activity_main_xml(root: Path) -> None:
                 android:singleLine="true"
                 android:ellipsize="end" />
 
-            <!-- Compatibility hidden buttons -->
+            <!-- Compatibility hidden button -->
             <ImageButton
                 android:id="@+id/btnModel"
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:visibility="gone"
-                android:contentDescription="@null" />
-            <ImageButton
-                android:id="@+id/btnDevTools"
                 android:layout_width="0dp"
                 android:layout_height="0dp"
                 android:visibility="gone"
@@ -845,6 +1274,7 @@ def _write_activity_main_xml(root: Path) -> None:
 
                         <!-- Silky-smooth multi-density realme Buds Air7 pair render -->
                         <ImageView
+                            android:id="@+id/air7HeroPairImage"
                             android:layout_width="206dp"
                             android:layout_height="122dp"
                             android:layout_gravity="top|center_horizontal"
@@ -1442,6 +1872,7 @@ def _write_activity_main_xml(root: Path) -> None:
                             </FrameLayout>
 
                             <ImageView
+                                android:id="@+id/air7LeftBudImage"
                                 android:layout_width="104dp"
                                 android:layout_height="112dp"
                                 android:layout_marginTop="6dp"
@@ -1493,6 +1924,7 @@ def _write_activity_main_xml(root: Path) -> None:
                             </FrameLayout>
 
                             <ImageView
+                                android:id="@+id/air7RightBudImage"
                                 android:layout_width="104dp"
                                 android:layout_height="112dp"
                                 android:layout_marginTop="6dp"
@@ -1611,6 +2043,7 @@ def _write_activity_main_xml(root: Path) -> None:
                         android:orientation="vertical">
 
                         <ImageView
+                            android:id="@+id/air7CaseOpenImage"
                             android:layout_width="196dp"
                             android:layout_height="210dp"
                             android:layout_gravity="center_horizontal"
@@ -1659,7 +2092,7 @@ def _write_activity_main_xml(root: Path) -> None:
                         </LinearLayout>
                     </LinearLayout>
 
-                    <!-- Connected Device Card with real Hi-Res closed case -->
+                    <!-- Connected Device Card with real Hi-Res closed case & Colour Finish Selector -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -1686,6 +2119,7 @@ def _write_activity_main_xml(root: Path) -> None:
                                 android:textSize="14sp"
                                 android:fontFamily="sans-serif-medium" />
                             <ImageView
+                                android:id="@+id/air7CaseClosedImage"
                                 android:layout_width="90dp"
                                 android:layout_height="34dp"
                                 android:adjustViewBounds="true"
@@ -1698,7 +2132,7 @@ def _write_activity_main_xml(root: Path) -> None:
 
                         <LinearLayout android:layout_width="match_parent" android:layout_height="46dp" android:gravity="center_vertical" android:paddingStart="20dp" android:paddingEnd="20dp">
                             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Model name" android:textColor="#8E8E93" android:textSize="13sp" android:fontFamily="sans-serif" />
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="realme Buds Air7" android:textColor="#FFFFFF" android:textSize="13sp" android:fontFamily="sans-serif-medium" />
+                            <TextView android:id="@+id/air7ModelNameValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxWidth="190dp" android:ellipsize="end" android:singleLine="true" android:text="realme Buds Air7" android:textColor="#FFFFFF" android:textSize="13sp" android:fontFamily="sans-serif-medium" />
                         </LinearLayout>
 
                         <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="20dp" android:layout_marginEnd="20dp" android:background="#202024" />
@@ -1706,6 +2140,79 @@ def _write_activity_main_xml(root: Path) -> None:
                         <LinearLayout android:layout_width="match_parent" android:layout_height="46dp" android:gravity="center_vertical" android:paddingStart="20dp" android:paddingEnd="20dp">
                             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Model ID" android:textColor="#8E8E93" android:textSize="13sp" android:fontFamily="sans-serif" />
                             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="064812 · RMX3892" android:textColor="#E5E5EA" android:textSize="12.5sp" android:fontFamily="monospace" />
+                        </LinearLayout>
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="20dp" android:layout_marginEnd="20dp" android:background="#202024" />
+
+                        <!-- Per-pair Earbud Colour Finish Row (Pine Green vs Titanium Grey) -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:paddingStart="20dp"
+                            android:paddingEnd="18dp"
+                            android:paddingTop="11dp"
+                            android:paddingBottom="11dp">
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Earbud finish" android:textColor="#FFFFFF" android:textSize="13.5sp" android:fontFamily="sans-serif-medium" />
+                                <TextView android:id="@+id/air7ColorSubtitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Pine Green" android:textColor="#8E8E93" android:textSize="11sp" android:fontFamily="sans-serif" />
+                            </LinearLayout>
+                            <View
+                                android:id="@+id/air7SwatchGreen"
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:layout_marginEnd="10dp"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:contentDescription="Pine Green finish" />
+                            <View
+                                android:id="@+id/air7SwatchTitan"
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:contentDescription="Titanium Grey finish" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/air7PairSwitchRow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone"
+                            android:orientation="vertical">
+                            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="20dp" android:layout_marginEnd="20dp" android:background="#202024" />
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="46dp"
+                                android:gravity="center_vertical"
+                                android:paddingStart="20dp"
+                                android:paddingEnd="18dp">
+                                <TextView
+                                    android:id="@+id/air7PairSwitchLabel"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:ellipsize="end"
+                                    android:singleLine="true"
+                                    android:text="Active pair"
+                                    android:textColor="#8E8E93"
+                                    android:textSize="12sp"
+                                    android:fontFamily="sans-serif" />
+                                <TextView
+                                    android:id="@+id/air7PairSwitchBtn"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="28dp"
+                                    android:background="@drawable/air7_pill_outline"
+                                    android:gravity="center"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp"
+                                    android:text="Switch pair"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="11sp"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+                            </LinearLayout>
                         </LinearLayout>
 
                         <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="20dp" android:layout_marginEnd="20dp" android:background="#202024" />
@@ -2459,6 +2966,293 @@ def _patch_settings_and_subscreens(root: Path) -> None:
     }""",
     )
 
+    # Set SettingsActivity background service default OFF & remove confirmation friction + KEY_DEV_TOOLS_BUTTON
+    _replace_once(
+        root,
+        settings_rel,
+        """        fun backgroundRow(a: Activity): LinearLayout {
+            val prefs = a.getSharedPreferences(ThemeRes.PREFS_NAME, Context.MODE_PRIVATE)
+            val key = BudsService.PREF_BACKGROUND
+            val sw = SettingRowFactory.buildSwitch(a, prefs.getBoolean(key, true))
+            var reverting = false
+            sw.setOnCheckedChangeListener { _, on ->
+                if (reverting) return@setOnCheckedChangeListener
+                if (on) {
+                    // The service is still bound by the open main screen, so nothing needs restarting.
+                    prefs.edit().putBoolean(key, true).apply()
+                    // A widget tap opens the app while the service is off, so the widgets take the new tap action.
+                    com.spizganed.quickbuds.widget.QuickBudsWidget.refreshAll(a)
+                    return@setOnCheckedChangeListener
+                }
+                reverting = true
+                sw.isChecked = true
+                reverting = false
+                ConfirmDialog.show(
+                    a, a.getString(R.string.settings_background_warn_title),
+                    a.getString(R.string.settings_background_warn_body),
+                    a.getString(R.string.settings_background_warn_action)
+                ) {
+                    prefs.edit().putBoolean(key, false).apply()
+                    com.spizganed.quickbuds.widget.QuickBudsWidget.refreshAll(a)
+                    reverting = true
+                    sw.isChecked = false
+                    reverting = false
+                }
+            }
+            return SettingRowFactory.build(
+                a, R.drawable.ic_power, R.string.settings_background_title, R.string.settings_background_sub, sw
+            ) { sw.performClick() }.apply {
+                tag = { reverting = true; sw.isChecked = prefs.getBoolean(key, true); reverting = false }
+            }
+        }""",
+        """        fun backgroundRow(a: Activity): LinearLayout {
+            val prefs = a.getSharedPreferences(ThemeRes.PREFS_NAME, Context.MODE_PRIVATE)
+            val key = BudsService.PREF_BACKGROUND
+            val sw = SettingRowFactory.buildSwitch(a, prefs.getBoolean(key, false))
+            var reverting = false
+            sw.setOnCheckedChangeListener { _, on ->
+                if (reverting) return@setOnCheckedChangeListener
+                prefs.edit().putBoolean(key, on).apply()
+                com.spizganed.quickbuds.widget.QuickBudsWidget.refreshAll(a)
+            }
+            return SettingRowFactory.build(
+                a, R.drawable.ic_power, R.string.settings_background_title, R.string.settings_background_sub, sw
+            ) { sw.performClick() }.apply {
+                tag = { reverting = true; sw.isChecked = prefs.getBoolean(key, false); reverting = false }
+            }
+        }""",
+    )
+    _replace_once(
+        root,
+        settings_rel,
+        "        const val KEY_DEV_TOOLS_BUTTON = \"devToolsButton\"\n",
+        "",
+    )
+
+    # Clean AboutActivity: zero QuickBuds links, zero Discord, zero Ko-fi, zero License card, zero Dev Tools switch
+    _write(
+        root,
+        "app/src/main/kotlin/com/spizganed/quickbuds/ui/AboutActivity.kt",
+        """package com.spizganed.quickbuds.ui
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.view.Gravity
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.spizganed.quickbuds.R
+
+class AboutActivity : Activity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeRes.select(this)
+        super.onCreate(savedInstanceState)
+        val p = ThemeRes.palette(this)
+        val dp = { v: Float -> ThemeRes.dp(this, v) }
+        val root = SettingRowFactory.screen(this)
+        root.addView(SettingRowFactory.headerBar(this, R.string.settings_about_title))
+
+        val pairIcon = ImageView(this).apply {
+            setImageResource(Air7ColorStore.pairDrawable(this@AboutActivity))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(120f), dp(80f)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(20f)
+            }
+        }
+        root.addView(pairIcon)
+
+        root.addView(TextView(this).apply {
+            setText(R.string.app_name)
+            textSize = 26f
+            typeface = ThemeRes.headline(context)
+            setTextColor(p.text)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10f), 0, 0)
+        })
+        root.addView(TextView(this).apply {
+            text = getString(R.string.about_version, UpdateChecker.installed(this@AboutActivity))
+            textSize = 14f
+            setTextColor(p.textSecondary)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4f), 0, dp(16f))
+        })
+        root.addView(TextView(this).apply {
+            setText(R.string.about_tagline)
+            textSize = 15f
+            setTextColor(p.text)
+            gravity = Gravity.CENTER
+            setPadding(dp(12f), 0, dp(12f), 0)
+        })
+
+        val githubRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = ThemeRes.ripple(this@AboutActivity, ThemeRes.card(this@AboutActivity, 18f))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52f)).apply {
+                topMargin = dp(24f)
+            }
+            contentDescription = getString(R.string.about_github_desc)
+            addView(ImageView(this@AboutActivity).apply {
+                setImageDrawable(ThemeRes.tint(this@AboutActivity, R.drawable.ic_github, p.accent))
+                layoutParams = LinearLayout.LayoutParams(dp(22f), dp(22f)).apply { marginEnd = dp(10f) }
+            })
+            addView(TextView(this@AboutActivity).apply {
+                setText(R.string.about_github)
+                textSize = 15f
+                typeface = ThemeRes.medium(context)
+                setTextColor(p.text)
+            })
+            setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL))) } }
+        }
+        root.addView(githubRow)
+
+        setContentView(SettingRowFactory.page(root))
+    }
+
+    companion object {
+        const val GITHUB_URL = "https://github.com/liveshine/Buds"
+    }
+}
+""",
+    )
+
+    # Clean PrivacyActivity: local-only Bluetooth privacy & optional GitHub update check (no telemetry/beta/install ID)
+    _write(
+        root,
+        "app/src/main/kotlin/com/spizganed/quickbuds/ui/PrivacyActivity.kt",
+        """package com.spizganed.quickbuds.ui
+
+import android.app.Activity
+import android.os.Bundle
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.spizganed.quickbuds.R
+
+class PrivacyActivity : Activity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeRes.select(this)
+        super.onCreate(savedInstanceState)
+        val p = ThemeRes.palette(this)
+        val dp = { v: Float -> ThemeRes.dp(this, v) }
+        val root = SettingRowFactory.screen(this)
+        root.addView(SettingRowFactory.headerBar(this, R.string.about_privacy_title))
+
+        root.addView(SettingRowFactory.card(this).apply {
+            setPadding(dp(16f), dp(14f), dp(16f), dp(14f))
+            (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(12f)
+            addView(TextView(this@PrivacyActivity).apply {
+                text = getString(R.string.about_privacy_body)
+                textSize = 14f
+                setTextColor(p.textSecondary)
+                setLineSpacing(0f, 1.2f)
+            })
+        })
+
+        val prefs = getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE)
+        val autoSwitch = SettingRowFactory.buildSwitch(this, prefs.getBoolean(UpdateChecker.KEY_AUTO, true))
+        autoSwitch.setOnCheckedChangeListener { _, on ->
+            prefs.edit().putBoolean(UpdateChecker.KEY_AUTO, on).apply()
+            UpdateChecker.syncBackground(this)
+        }
+        root.addView(SettingRowFactory.card(this).apply {
+            (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(12f)
+            SettingRowFactory.addRow(
+                this,
+                SettingRowFactory.build(
+                    this@PrivacyActivity,
+                    R.drawable.ic_update,
+                    R.string.update_auto_title,
+                    R.string.update_auto_sub,
+                    autoSwitch
+                ) { autoSwitch.performClick() }
+            )
+        })
+
+        setContentView(SettingRowFactory.page(root))
+    }
+}
+""",
+    )
+
+    # Remove betaSwitch row in UpdateActivity cleanly
+    _replace_once(
+        root,
+        "app/src/main/kotlin/com/spizganed/quickbuds/ui/UpdateActivity.kt",
+        """            SettingRowFactory.addRow(this, SettingRowFactory.build(this@UpdateActivity, R.drawable.ic_update, R.string.update_auto_title, R.string.update_auto_sub, autoSwitch) { autoSwitch.performClick() })
+            val betaSwitch = SettingRowFactory.buildSwitch(this@UpdateActivity, UpdateChecker.beta(this@UpdateActivity))
+            betaSwitch.setOnCheckedChangeListener { _, on ->
+                UpdateChecker.setBeta(this@UpdateActivity, on)
+                if (!busy && downloadedApk == null) check()
+            }
+            SettingRowFactory.addRow(this, SettingRowFactory.build(this@UpdateActivity, R.drawable.ic_beta, R.string.update_beta_title, R.string.update_beta_sub, betaSwitch) { betaSwitch.performClick() })""",
+        """            SettingRowFactory.addRow(this, SettingRowFactory.build(this@UpdateActivity, R.drawable.ic_update, R.string.update_auto_title, R.string.update_auto_sub, autoSwitch) { autoSwitch.performClick() })""",
+    )
+
+    # Strip old Look/ThemeActivity & telemetry/beta switches from SetupActivity cleanly
+    setup_rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/SetupActivity.kt"
+    _replace_once(
+        root,
+        setup_rel,
+        "    private val total = 7\n",
+        "    private val total = 6\n",
+    )
+    _replace_once(
+        root,
+        setup_rel,
+        """            WELCOME -> welcome()
+            LOOK -> look()
+            PERMISSIONS -> permissions()
+            EARBUDS -> earbuds()
+            BACKGROUND -> background()
+            PRIVACY -> privacy()""",
+        """            WELCOME -> welcome()
+            PERMISSIONS -> permissions()
+            EARBUDS -> earbuds()
+            BACKGROUND -> background()
+            PRIVACY -> privacy()""",
+    )
+    setup_s = (root / setup_rel).read_text(encoding="utf-8")
+    l_start = setup_s.index("    /** Style, theme and wallpaper colours")
+    l_end = setup_s.index("    private fun bluetoothPermissions()", l_start)
+    setup_s = setup_s[:l_start] + setup_s[l_end:]
+    p_start = setup_s.index("    private fun privacy() {")
+    p_end = setup_s.index("    private fun finishSetup()", p_start)
+    clean_privacy_fn = """    private fun privacy() {
+        heading(R.string.about_privacy_title, R.string.about_privacy_body)
+        val autoSwitch = SettingRowFactory.buildSwitch(this, prefs.getBoolean(UpdateChecker.KEY_AUTO, true))
+        autoSwitch.setOnCheckedChangeListener { _, on ->
+            prefs.edit().putBoolean(UpdateChecker.KEY_AUTO, on).apply()
+            UpdateChecker.syncBackground(this)
+        }
+        body.addView(SettingRowFactory.card(this).apply {
+            SettingRowFactory.addRow(this, SettingRowFactory.build(
+                this@SetupActivity, R.drawable.ic_update, R.string.update_auto_title, R.string.update_auto_sub, autoSwitch
+            ) { autoSwitch.performClick() })
+        })
+    }
+
+"""
+    setup_s = setup_s[:p_start] + clean_privacy_fn + setup_s[p_end:]
+    setup_s = setup_s.replace(
+        """        private const val WELCOME = 0
+        private const val PERMISSIONS = 1
+        private const val EARBUDS = 2
+        private const val BACKGROUND = 3
+        private const val LOOK = 4
+        private const val PRIVACY = 5""",
+        """        private const val WELCOME = 0
+        private const val PERMISSIONS = 1
+        private const val EARBUDS = 2
+        private const val BACKGROUND = 3
+        private const val PRIVACY = 4""",
+    )
+    (root / setup_rel).write_text(setup_s, encoding="utf-8")
+
     # Consistent crisp OLED back bar on every reachable AirBuds 7 sub-screen
     sub_headers = [
         ("app/src/main/kotlin/com/spizganed/quickbuds/ui/EqActivity.kt",
@@ -2470,9 +3264,6 @@ def _patch_settings_and_subscreens(root: Path) -> None:
         ("app/src/main/kotlin/com/spizganed/quickbuds/ui/DualDeviceActivity.kt",
          "        root.addView(SettingRowFactory.title(this, title))",
          "        root.addView(SettingRowFactory.headerBar(this, title))"),
-        ("app/src/main/kotlin/com/spizganed/quickbuds/ui/PrivacyActivity.kt",
-         "        root.addView(SettingRowFactory.title(this, R.string.about_privacy_title))",
-         "        root.addView(SettingRowFactory.headerBar(this, R.string.about_privacy_title))"),
         ("app/src/main/kotlin/com/spizganed/quickbuds/ui/UpdateActivity.kt",
          "        root.addView(SettingRowFactory.title(this, R.string.update_title))",
          "        root.addView(SettingRowFactory.headerBar(this, R.string.update_title))"),
@@ -2488,12 +3279,554 @@ def _patch_settings_and_subscreens(root: Path) -> None:
         ("app/src/main/kotlin/com/spizganed/quickbuds/ui/LanguageActivity.kt",
          "        heading = SettingRowFactory.title(this, R.string.settings_language_title)\n        root.addView(heading)",
          "        root.addView(SettingRowFactory.headerBar(this, R.string.settings_language_title) { heading = it })"),
-        ("app/src/main/kotlin/com/spizganed/quickbuds/ui/AboutActivity.kt",
-         "        val root = SettingRowFactory.screen(this)",
-         "        val root = SettingRowFactory.screen(this)\n        root.addView(SettingRowFactory.headerBar(this, R.string.settings_about_title))"),
     ]
     for sub_rel, old, new in sub_headers:
         _replace_once(root, sub_rel, old, new)
+
+
+def _patch_bluetooth_and_notifications(root: Path) -> None:
+    """Wire per-MAC colour tracking, Fast-Pair-style battery notification, and auto-shutdown background sync."""
+    # 1. BudsDevice: record MAC + Bluetooth alias whenever a device is remembered
+    dev_rel = "app/src/main/kotlin/com/spizganed/quickbuds/bluetooth/BudsDevice.kt"
+    _replace_once(
+        root,
+        dev_rel,
+        """    fun remember(context: Context, device: BluetoothDevice) {
+        prefs(context).edit().putString(KEY_ADDRESS, device.address).apply()
+    }""",
+        """    fun remember(context: Context, device: BluetoothDevice) {
+        prefs(context).edit().putString(KEY_ADDRESS, device.address).apply()
+        com.spizganed.quickbuds.ui.Air7ColorStore.onDeviceSeen(context, device)
+    }""",
+    )
+
+    # 2. BudsConnectionManager: update Air7ColorStore on link up & remove SupportAsk counter
+    mgr_rel = "app/src/main/kotlin/com/spizganed/quickbuds/bluetooth/BudsConnectionManager.kt"
+    _replace_once(
+        root,
+        mgr_rel,
+        """        val device = audioDevice ?: lastDevice
+        eqMac = device?.address""",
+        """        val device = audioDevice ?: lastDevice
+        if (device != null) com.spizganed.quickbuds.ui.Air7ColorStore.onDeviceSeen(context, device)
+        eqMac = device?.address""",
+    )
+    _replace_once(
+        root,
+        mgr_rel,
+        "        if (isReady) com.spizganed.quickbuds.ui.SupportAsk.countConnection(context, System.currentTimeMillis() - connectedAt)\n",
+        "",
+    )
+
+    # 3. AndroidManifest: remove DevTools/Report/ModelTest/Theme activities & listen for ACL_DISCONNECTED
+    manifest_rel = "app/src/main/AndroidManifest.xml"
+    manifest = (root / manifest_rel).read_text(encoding="utf-8")
+    for dead_block in (
+        """        <activity
+            android:name=".ui.DevToolsActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />\n\n""",
+        """        <activity
+            android:name=".ui.ReportActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:screenOrientation="portrait" />\n\n""",
+        """        <activity
+            android:name=".ui.ModelTestActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />\n\n""",
+        """        <activity
+            android:name=".ui.ThemeActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />\n\n""",
+    ):
+        manifest = manifest.replace(dead_block, "")
+    acl_disc = '                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />'
+    if acl_disc not in manifest:
+        raise RuntimeError("AndroidManifest.xml: missing ACL_CONNECTED filter")
+    manifest = manifest.replace(
+        acl_disc,
+        acl_disc + '\n                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />',
+        1,
+    )
+    (root / manifest_rel).write_text(manifest, encoding="utf-8")
+
+    # 4. KeepAliveReceiver: record MAC+alias, trigger quick one-shot battery sync when background service is off,
+    #    and cancel synced notification automatically on ACL_DISCONNECTED
+    rec_rel = "app/src/main/kotlin/com/spizganed/quickbuds/bluetooth/KeepAliveReceiver.kt"
+    _write(
+        root,
+        rec_rel,
+        """package com.spizganed.quickbuds.bluetooth
+
+import android.app.NotificationManager
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import androidx.core.content.IntentCompat
+import com.spizganed.quickbuds.widget.WidgetStateStore
+
+class KeepAliveReceiver : BroadcastReceiver() {
+
+    private val ACL_FALLBACK_MS = 8_000L
+    private val EXTRA_TRANSPORT = "android.bluetooth.device.extra.TRANSPORT"
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+            ?: return
+        if (!BudsDevice.isBuds(context, device)) return
+
+        val leTransport = intent.getIntExtra(EXTRA_TRANSPORT, BluetoothDevice.TRANSPORT_BREDR) == BluetoothDevice.TRANSPORT_LE
+        if ((action == BluetoothDevice.ACTION_ACL_CONNECTED || action == BluetoothDevice.ACTION_ACL_DISCONNECTED) && leTransport) {
+            return
+        }
+
+        if (action == BluetoothDevice.ACTION_ACL_DISCONNECTED) {
+            context.getSystemService(NotificationManager::class.java)
+                ?.cancel(BudsService.NOTIFICATION_SYNCED_ID)
+            if (BudsDevice.savedAddress(context) == device.address && !BudsService.backgroundAllowed(context)) {
+                val st = WidgetStateStore.read(context)
+                if (st.connected) WidgetStateStore.update(context) { it.connected = false }
+            }
+            return
+        }
+
+        if (action == BluetoothDevice.ACTION_ACL_CONNECTED) {
+            BudsService.setAncConnectPending(context, true)
+        }
+
+        val quickSync = !BudsService.backgroundAllowed(context)
+        when (action) {
+            BluetoothDevice.ACTION_ACL_CONNECTED -> {
+                BudsDevice.remember(context, device)
+                Log.d("BudsConn", "KeepAlive: ACL_CONNECTED (quickSync=$quickSync)")
+                fireConnect(context, ACL_FALLBACK_MS, quickSync)
+            }
+            "android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED",
+            "android.bluetooth.headset.profile.action.CONNECTION_STATE_CHANGED" -> {
+                val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
+                if (state == BluetoothProfile.STATE_CONNECTED) {
+                    BudsDevice.remember(context, device)
+                    Log.d("BudsConn", "KeepAlive: profile CONNECTED (quickSync=$quickSync)")
+                    fireConnect(context, 0L, quickSync)
+                }
+            }
+        }
+    }
+
+    private fun fireConnect(context: Context, delayMs: Long, quickSync: Boolean) {
+        val serviceIntent = Intent(context, BudsService::class.java)
+        serviceIntent.action = if (quickSync) BudsService.ACTION_QUICK_SYNC else BudsService.ACTION_FORCE_CONNECT
+        serviceIntent.putExtra(BudsService.EXTRA_DELAY_MS, delayMs)
+        serviceIntent.putExtra(BudsService.EXTRA_FROM_LINK, true)
+        startNoThrow({ context.startForegroundService(serviceIntent) }) {
+            PacketLogger.error("KeepAlive start", it)
+        }
+    }
+}
+
+internal fun startNoThrow(start: () -> Unit, refused: (IllegalStateException) -> Unit) {
+    try {
+        start()
+    } catch (e: IllegalStateException) {
+        refused(e)
+    }
+}
+""",
+    )
+
+    # 5. BudsService: Fast-Pair notification renderer + auto-shutdown after syncing when backgroundAllowed is false
+    svc_rel = "app/src/main/kotlin/com/spizganed/quickbuds/bluetooth/BudsService.kt"
+    _replace_once(
+        root,
+        svc_rel,
+        """            ACTION_FORCE_CONNECT -> {
+                val withAudio = intent.getBooleanExtra(EXTRA_WITH_AUDIO, false)
+                val user = intent.getBooleanExtra(EXTRA_USER_CONNECT, false)
+                // KeepAliveReceiver: Android just reported the buds' link, so the link check is not needed.
+                val fromLink = intent.getBooleanExtra(EXTRA_FROM_LINK, false)
+                val delayMs = intent.getLongExtra(EXTRA_DELAY_MS, 0L)
+                // A delayed connect is the ACL fallback (KeepAliveReceiver): the audio-profile
+                // broadcast normally connects first, and then this finds us connected and does nothing.
+                if (intent.getBooleanExtra(EXTRA_RESTART, false)) {
+                    // Posted, so the listeners get the disconnect before the new connect starts.
+                    manager?.disconnect()
+                    handler.post { forceConnect(withAudio, user, fromLink) }
+                } else if (delayMs > 0) {
+                    aclConnect?.let { handler.removeCallbacks(it) }
+                    val run = Runnable { aclConnect = null; forceConnect(withAudio, user, fromLink) }
+                    aclConnect = run
+                    handler.postDelayed(run, delayMs)
+                } else {
+                    forceConnect(withAudio, user, fromLink)
+                }
+            }""",
+        """            ACTION_QUICK_SYNC -> {
+                quickSyncActive = true
+                cancelDetachedNotification()
+                val fromLink = intent.getBooleanExtra(EXTRA_FROM_LINK, true)
+                val delayMs = intent.getLongExtra(EXTRA_DELAY_MS, 0L)
+                scheduleQuickSyncTimeout()
+                if (delayMs > 0) {
+                    aclConnect?.let { handler.removeCallbacks(it) }
+                    val run = Runnable { aclConnect = null; forceConnect(withAudio = false, user = false, fromLink = fromLink) }
+                    aclConnect = run
+                    handler.postDelayed(run, delayMs)
+                } else {
+                    forceConnect(withAudio = false, user = false, fromLink = fromLink)
+                }
+            }
+            ACTION_FORCE_CONNECT -> {
+                val withAudio = intent.getBooleanExtra(EXTRA_WITH_AUDIO, false)
+                val user = intent.getBooleanExtra(EXTRA_USER_CONNECT, false)
+                val fromLink = intent.getBooleanExtra(EXTRA_FROM_LINK, false)
+                val delayMs = intent.getLongExtra(EXTRA_DELAY_MS, 0L)
+                if (intent.getBooleanExtra(EXTRA_RESTART, false)) {
+                    manager?.disconnect()
+                    handler.post { forceConnect(withAudio, user, fromLink) }
+                } else if (delayMs > 0) {
+                    aclConnect?.let { handler.removeCallbacks(it) }
+                    val run = Runnable { aclConnect = null; forceConnect(withAudio, user, fromLink) }
+                    aclConnect = run
+                    handler.postDelayed(run, delayMs)
+                } else {
+                    forceConnect(withAudio, user, fromLink)
+                }
+            }""",
+    )
+    _replace_once(
+        root,
+        svc_rel,
+        """        // Whatever started us (a connect, a widget), the link gets [IDLE_MS] to come up.
+        scheduleIdleCheck(IDLE_MS)
+        return START_STICKY""",
+        """        scheduleIdleCheck(if (quickSyncActive) QUICK_SYNC_TIMEOUT_MS else IDLE_MS)
+        return if (backgroundAllowed(this)) START_STICKY else START_NOT_STICKY""",
+    )
+    _replace_once(
+        root,
+        svc_rel,
+        """    private fun buildNotification(): Notification {
+        val open = android.app.PendingIntent.getActivity(this, 0,
+            Intent(this, com.spizganed.quickbuds.ui.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+        val full = fullNotification()
+        val b = Notification.Builder(this, if (full) CHANNEL_FULL_ID else CHANNEL_ID)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(getString(R.string.settings_background_title))
+            .setSmallIcon(R.drawable.ic_stat_buds)
+            .setContentIntent(open)
+            .setOngoing(lockNotification())
+            .setDeleteIntent(android.app.PendingIntent.getBroadcast(this, 1,
+                Intent(ACTION_NOTIF_DISMISSED).setPackage(packageName), android.app.PendingIntent.FLAG_IMMUTABLE))
+            .setShowWhen(false)
+        val st = WidgetStateStore.read(this)
+        val levels = intArrayOf(st.leftBattery, st.caseBattery, st.rightBattery)
+        val known = levels.any { it >= 0 }
+        chipShown = false
+        if (android.os.Build.VERSION.SDK_INT >= 36 && liveChip() && (goodbye || (st.connected && linkUp()))) {
+            // Live update (Android 16+): a promoted notification needs a standard style, so no rings. The chip shows chipText.
+            // "– –" while the levels are not read yet (connect) and for 1 s after a disconnect.
+            if (known && !goodbye) {
+                val neck = com.spizganed.quickbuds.protocol.ModelCatalog.profile(this).oneButton
+                val names = intArrayOf(if (neck) R.string.problem_cat_battery else R.string.status_left, R.string.status_case, R.string.status_right)
+                val text = (if (neck) listOf(0) else (0..2).toList()).filter { levels[it] >= 0 }.joinToString("  ") { "${getString(names[it])} ${levels[it]}%" }
+                b.setStyle(Notification.BigTextStyle().bigText(text)).setContentText(text)
+            }
+            b.setOngoing(true)
+            val chip = if (known && !goodbye) chipText(st) else "– –"
+            if (chip != null) {
+                chipShown = !goodbye
+                b.setShortCriticalText(chip)
+                // Notification.Builder.setRequestPromotedOngoing is missing on Android 16.0; the extra is the same flag.
+                b.extras.putBoolean("android.requestPromotedOngoing", true)
+            }
+        } else if (full && st.connected && linkUp() && levels.any { it >= 0 }) {
+            val v = android.widget.RemoteViews(packageName, R.layout.notification_battery)
+            val rings = intArrayOf(R.id.n_ring_l, R.id.n_ring_c, R.id.n_ring_r)
+            val pcts = intArrayOf(R.id.n_pct_l, R.id.n_pct_c, R.id.n_pct_r)
+            // A neckband: one ring with its own glyph and the left level, no wear state (report 223).
+            val neck = com.spizganed.quickbuds.protocol.ModelCatalog.profile(this).oneButton
+            val names = intArrayOf(if (neck) R.string.problem_cat_battery else R.string.status_left, R.string.status_case, R.string.status_right)
+            val statuses = if (neck) intArrayOf(-1, -1, -1) else intArrayOf(st.leftStatus, -1, st.rightStatus)
+            v.setViewVisibility(R.id.n_col_c, if (neck) android.view.View.GONE else android.view.View.VISIBLE)
+            v.setViewVisibility(R.id.n_col_r, if (neck) android.view.View.GONE else android.view.View.VISIBLE)
+            for (slot in if (neck) listOf(0) else (0..2).toList()) {
+                val glyph = if (neck) com.spizganed.quickbuds.widget.QuickBudsWidget.SLOT_NECK else slot
+                v.setImageViewBitmap(rings[slot], com.spizganed.quickbuds.widget.QuickBudsWidget.notificationRing(this, levels[slot], glyph, statuses[slot]))
+                v.setTextViewText(pcts[slot], if (levels[slot] >= 0) "${levels[slot]}%" else "–")
+                v.setContentDescription(rings[slot], getString(names[slot]))
+            }
+            b.setCustomContentView(v).setStyle(Notification.DecoratedCustomViewStyle())
+        }
+        if (st.connected && linkUp()) actions(st).forEach { b.addAction(it) }
+        return b.build()
+    }""",
+        """    @Volatile private var quickSyncActive = false
+    private val quickSyncFinish = Runnable { finishQuickSync() }
+
+    private fun cancelDetachedNotification() {
+        runCatching { getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_SYNCED_ID) }
+    }
+
+    private fun scheduleQuickSyncSettle() {
+        if (bindCount > 0 || backgroundAllowed(this)) return
+        handler.removeCallbacks(quickSyncFinish)
+        handler.postDelayed(quickSyncFinish, QUICK_SYNC_SETTLE_MS)
+    }
+
+    private fun scheduleQuickSyncTimeout() {
+        if (bindCount > 0 || backgroundAllowed(this)) return
+        handler.removeCallbacks(quickSyncFinish)
+        handler.postDelayed(quickSyncFinish, QUICK_SYNC_TIMEOUT_MS)
+    }
+
+    private fun postDetachedBatteryNotification() {
+        val st = WidgetStateStore.read(this)
+        val hasLevel = st.leftBattery >= 0 || st.caseBattery >= 0 || st.rightBattery >= 0
+        if (!st.connected || !hasLevel) return
+        createChannels()
+        runCatching {
+            getSystemService(NotificationManager::class.java)
+                .notify(NOTIFICATION_SYNCED_ID, buildNotification(detached = true, stateOverride = st))
+        }
+    }
+
+    private fun finishQuickSync() {
+        quickSyncActive = false
+        handler.removeCallbacks(quickSyncFinish)
+        if (bindCount > 0 || backgroundAllowed(this)) return
+        postDetachedBatteryNotification()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun buildNotification(
+        detached: Boolean = false,
+        stateOverride: WidgetStateStore.State? = null
+    ): Notification {
+        val open = android.app.PendingIntent.getActivity(this, 0,
+            Intent(this, com.spizganed.quickbuds.ui.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+        val full = fullNotification()
+        val mac = com.spizganed.quickbuds.ui.Air7ColorStore.activeMac(this)
+        val deviceTitle = com.spizganed.quickbuds.ui.Air7ColorStore.displayTitle(this, mac)
+        val b = Notification.Builder(this, if (full || detached) CHANNEL_FULL_ID else CHANNEL_ID)
+            .setContentTitle(deviceTitle)
+            .setContentText(if (detached) "" else getString(R.string.settings_background_title))
+            .setSmallIcon(R.drawable.ic_stat_buds)
+            .setContentIntent(open)
+            .setOngoing(if (detached) false else lockNotification())
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(true)
+        if (!detached) {
+            b.setDeleteIntent(android.app.PendingIntent.getBroadcast(this, 1,
+                Intent(ACTION_NOTIF_DISMISSED).setPackage(packageName), android.app.PendingIntent.FLAG_IMMUTABLE))
+        }
+        val st = stateOverride ?: WidgetStateStore.read(this)
+        val levels = intArrayOf(st.leftBattery, st.caseBattery, st.rightBattery)
+        val known = levels.any { it >= 0 }
+        chipShown = false
+        if (!detached && android.os.Build.VERSION.SDK_INT >= 36 && liveChip() && (goodbye || (st.connected && linkUp()))) {
+            if (known && !goodbye) {
+                val names = intArrayOf(R.string.status_left, R.string.status_case, R.string.status_right)
+                val text = (0..2).filter { levels[it] >= 0 }.joinToString("  ") { "${getString(names[it])} ${levels[it]}%" }
+                b.setStyle(Notification.BigTextStyle().bigText(text)).setContentText(text)
+            }
+            b.setOngoing(true)
+            val chip = if (known && !goodbye) chipText(st) else "– –"
+            if (chip != null) {
+                chipShown = !goodbye
+                b.setShortCriticalText(chip)
+                b.extras.putBoolean("android.requestPromotedOngoing", true)
+            }
+        } else if (full && st.connected && (detached || linkUp()) && known) {
+            val v = android.widget.RemoteViews(packageName, R.layout.notification_battery)
+            val rings = intArrayOf(R.id.n_ring_l, R.id.n_ring_c, R.id.n_ring_r)
+            val batts = intArrayOf(R.id.n_batt_l, R.id.n_batt_c, R.id.n_batt_r)
+            val pcts = intArrayOf(R.id.n_pct_l, R.id.n_pct_c, R.id.n_pct_r)
+            val resIds = intArrayOf(
+                com.spizganed.quickbuds.ui.Air7ColorStore.leftDrawable(this, mac),
+                com.spizganed.quickbuds.ui.Air7ColorStore.caseOpenDrawable(this, mac),
+                com.spizganed.quickbuds.ui.Air7ColorStore.rightDrawable(this, mac)
+            )
+            v.setTextViewText(R.id.n_title, deviceTitle)
+            v.setViewVisibility(R.id.n_col_c, android.view.View.VISIBLE)
+            v.setViewVisibility(R.id.n_col_r, android.view.View.VISIBLE)
+            for (slot in 0..2) {
+                v.setImageViewBitmap(
+                    rings[slot],
+                    com.spizganed.quickbuds.ui.BudsNotificationRenderer.badgeBitmap(this, resIds[slot], isCase = (slot == 1))
+                )
+                v.setImageViewBitmap(
+                    batts[slot],
+                    com.spizganed.quickbuds.ui.BudsNotificationRenderer.batteryBitmap(this, levels[slot])
+                )
+                v.setTextViewText(pcts[slot], if (levels[slot] >= 0) "${levels[slot]}%" else "–")
+            }
+            b.setCustomContentView(v)
+                .setCustomBigContentView(v)
+                .setStyle(Notification.DecoratedCustomViewStyle())
+        }
+        if (!detached && st.connected && linkUp()) actions(st).forEach { b.addAction(it) }
+        return b.build()
+    }""",
+    )
+    _replace_once(
+        root,
+        svc_rel,
+        """    private fun startForegroundService(): Boolean {
+        createChannels()
+        val notification = buildNotification()""",
+        """    private fun startForegroundService(): Boolean {
+        createChannels()
+        cancelDetachedNotification()
+        val notification = buildNotification()""",
+    )
+    _replace_once(
+        root,
+        svc_rel,
+        """    override fun onBind(intent: Intent?): IBinder {
+        statusLog("[SVC] onBind")
+        bindCount++
+        // Every screen can be the first one of a new service: with the background service off, the app stops the
+        // service when it leaves the screen, and the person comes back to the same screen (report 388).
+        forceConnect(withAudio = true)
+        return binder
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        bindCount = (bindCount - 1).coerceAtLeast(0)
+        if (bindCount == 0) scheduleIdleCheck(IDLE_MS)
+        // True: a screen that binds again while the service runs gets onRebind. With false, Android hands out the
+        // cached binder with no call, and bindCount stays 0 while a screen is open.
+        return true
+    }""",
+        """    override fun onBind(intent: Intent?): IBinder {
+        statusLog("[SVC] onBind")
+        bindCount++
+        quickSyncActive = false
+        handler.removeCallbacks(quickSyncFinish)
+        cancelDetachedNotification()
+        forceConnect(withAudio = true)
+        return binder
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        bindCount = (bindCount - 1).coerceAtLeast(0)
+        if (bindCount == 0) {
+            if (!backgroundAllowed(this)) scheduleQuickSyncSettle()
+            else scheduleIdleCheck(IDLE_MS)
+        }
+        return true
+    }""",
+    )
+    _replace_once(
+        root,
+        svc_rel,
+        """    override fun onRebind(intent: Intent?) {
+        statusLog("[SVC] onRebind")
+        bindCount++
+    }""",
+        """    override fun onRebind(intent: Intent?) {
+        statusLog("[SVC] onRebind")
+        bindCount++
+        quickSyncActive = false
+        handler.removeCallbacks(quickSyncFinish)
+        cancelDetachedNotification()
+    }""",
+    )
+    _replace_once(
+        root,
+        svc_rel,
+        """        // Close the RFCOMM link with the service: with the background service switched off,
+        // leaving the app stops the service, and a live socket must not outlive it.
+        try { manager?.close() } catch (e: Exception) { PacketLogger.error("service stop disconnect", e) }
+        try { manager?.removeListener(this) } catch (_: Exception) {}
+        try { unregisterReceiver(widgetCommandReceiver) } catch (_: Exception) {}
+        try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
+        try { unregisterReceiver(bluetoothStateReceiver) } catch (_: Exception) {}
+        getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(prefListener)
+        WidgetStateStore.removeListener(stateListener)
+        // The listener is gone, so the disconnect above never reports here: the widgets would keep the old levels as live.
+        if (WidgetStateStore.read(this).connected) WidgetStateStore.update(this) { it.connected = false }""",
+        """        if (!backgroundAllowed(this)) postDetachedBatteryNotification()
+        try { manager?.close() } catch (e: Exception) { PacketLogger.error("service stop disconnect", e) }
+        try { manager?.removeListener(this) } catch (_: Exception) {}
+        try { unregisterReceiver(widgetCommandReceiver) } catch (_: Exception) {}
+        try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
+        try { unregisterReceiver(bluetoothStateReceiver) } catch (_: Exception) {}
+        getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(prefListener)
+        WidgetStateStore.removeListener(stateListener)
+        if (WidgetStateStore.read(this).connected) WidgetStateStore.update(this) { it.connected = false }""",
+    )
+    _replace_once(
+        root,
+        svc_rel,
+        """        val name = ModelCatalog.current(this)?.name
+            ?: prefs.getString(ModelCatalog.KEY_DEVICE_NAME, null)
+            ?: getString(R.string.app_name)""",
+        """        val name = com.spizganed.quickbuds.ui.Air7ColorStore.displayTitle(this)""",
+    )
+    _replace_once(
+        root,
+        svc_rel,
+        """    override fun onReady() {
+        manager?.let { com.spizganed.quickbuds.ui.ModelTestRestore.start(this, it) }
+        if (pendingWidgetCommands.isEmpty()) return""",
+        """    override fun onReady() {
+        manager?.let { com.spizganed.quickbuds.ui.ModelTestRestore.start(this, it) }
+        if (quickSyncActive && bindCount == 0 && !backgroundAllowed(this)) {
+            val st = WidgetStateStore.read(this)
+            if (st.leftBattery >= 0 || st.caseBattery >= 0 || st.rightBattery >= 0) scheduleQuickSyncSettle()
+        }
+        if (pendingWidgetCommands.isEmpty()) return""",
+    )
+    _replace_once(
+        root,
+        svc_rel,
+        """        updateNotification()
+        checkLowBattery(left, right, chargingLeft, chargingRight)
+    }""",
+        """        updateNotification()
+        if (quickSyncActive && bindCount == 0 && !backgroundAllowed(this)) {
+            postDetachedBatteryNotification()
+            scheduleQuickSyncSettle()
+        }
+        checkLowBattery(left, right, chargingLeft, chargingRight)
+    }""",
+    )
+    _replace_once(
+        root,
+        svc_rel,
+        """            val name = ModelCatalog.current(this)?.name
+                    ?: prefs.getString(ModelCatalog.KEY_DEVICE_NAME, null)
+                ?: getString(R.string.app_name)""",
+        """            val name = com.spizganed.quickbuds.ui.Air7ColorStore.displayTitle(this)""",
+    )
+    _replace_once(
+        root,
+        svc_rel,
+        '        const val ACTION_FORCE_CONNECT = "com.spizganed.quickbuds.FORCE_CONNECT"',
+        '        const val NOTIFICATION_SYNCED_ID = 3\n'
+        '        const val ACTION_QUICK_SYNC = "com.spizganed.quickbuds.QUICK_SYNC"\n'
+        '        private const val QUICK_SYNC_SETTLE_MS = 2_200L\n'
+        '        private const val QUICK_SYNC_TIMEOUT_MS = 14_000L\n'
+        '        const val ACTION_FORCE_CONNECT = "com.spizganed.quickbuds.FORCE_CONNECT"',
+    )
+    _replace_once(
+        root,
+        svc_rel,
+        """        fun backgroundAllowed(c: Context) =
+            c.getSharedPreferences(ThemeRes.PREFS_NAME, Context.MODE_PRIVATE).getBoolean(PREF_BACKGROUND, true)""",
+        """        fun backgroundAllowed(c: Context) =
+            c.getSharedPreferences(ThemeRes.PREFS_NAME, Context.MODE_PRIVATE).getBoolean(PREF_BACKGROUND, false)""",
+    )
 
 
 def _patch_main_activity(root: Path) -> None:
@@ -2643,10 +3976,85 @@ def _patch_main_activity(root: Path) -> None:
             if (state.connected) "Connected · Active" else "Disconnected"
         findViewById<ImageButton>(R.id.air7PowerBtn)?.setColorFilter(
             if (state.connected) android.graphics.Color.WHITE else android.graphics.Color.rgb(255, 107, 97)
-        )""",
+        )
+        refreshAir7ColorUi()""",
     )
 
-    # Full-screen edge-to-edge insets (zero double-padding squeeze, zero bottom gap under air7BottomNav)
+    # Remove dev tools, UsagePing, SupportAsk, ModelTestActivity & ReportActivity references from MainActivity
+    main_p = root / rel
+    main_s = main_p.read_text(encoding="utf-8")
+    for dead_line in (
+        "    private lateinit var btnDevTools: ImageButton\n",
+        "        UsagePing.send(this)\n",
+        "        btnDevTools = findViewById<ImageButton>(R.id.btnDevTools)\n",
+        "        // Settings › Developer › Dev tools button (default on).\n",
+        "        btnDevTools.visibility = View.GONE\n",
+        "    /** Asks [maybeAskTest] a little later, once the connect's reads (model, `0x810D`) are in. */\n",
+        "            if (!isFinishing && !isDestroyed && ::manager.isInitialized && manager.isConnected()) SupportAsk.maybeShow(this)\n",
+    ):
+        main_s = main_s.replace(dead_line, "")
+    main_s = main_s.replace(
+        """        btnDevTools.setOnClickListener {
+            startActivity(Intent(this, DevToolsActivity::class.java))
+        }""",
+        "",
+    )
+    main_s = main_s.replace(
+        "    private val askTest = Runnable { askTestPending = false; maybeShowReply(); maybeAskTest(); maybeAnnounceIssues(); maybeAnnounceLink() }",
+        "    private val askTest = Runnable { askTestPending = false; maybeAnnounceIssues(); maybeAnnounceLink() }",
+    )
+    main_s = main_s.replace(
+        """    /** The developer's reply to a report of this install ([UsagePing.takeReply]); shown once, before the other prompts. */
+    private fun maybeShowReply() {
+        if (!claimPrompt()) return
+        val text = UsagePing.takeReply(this) ?: run { promptShown = false; return }
+        ConfirmDialog.show(this, getString(R.string.reply_title), text, getString(R.string.welcome_done), cancelRes = null)
+    }""",
+        "",
+    )
+    main_s = main_s.replace(
+        """    /** Once per model: connected buds with a feature shown that no owner confirmed ([ModelTest]). */
+    private fun maybeAskTest() {
+        if (!WidgetStateStore.read(this).connected || !ModelTest.shouldAsk(this) || !claimPrompt()) return
+        ModelTest.markAsked(this)
+        ConfirmDialog.show(
+            this, getString(R.string.report_title), getString(R.string.test_ask_body),
+            getString(R.string.test_title), R.string.test_ask_later
+        ) { startActivity(Intent(this, ModelTestActivity::class.java)) }
+    }""",
+        "",
+    )
+    main_s = main_s.replace(
+        """        sheet.title(getString(R.string.crash_title))
+            .message(getString(R.string.crash_saved_to))
+            .content(scroll)
+            .confirm(getString(R.string.problem_send)) {
+                sheet.close()
+                startActivity(Intent(this, ReportActivity::class.java).putExtra(ReportActivity.EXTRA_CRASH, report))
+            }
+            .cancel(getString(R.string.crash_share)) {
+                startActivity(Intent.createChooser(CrashLogger.shareIntent(this, report), getString(R.string.crash_share_title)))
+            }""",
+        """        sheet.title(getString(R.string.crash_title))
+            .message(getString(R.string.crash_saved_to))
+            .content(scroll)
+            .confirm(getString(R.string.crash_share)) {
+                sheet.close()
+                startActivity(Intent.createChooser(CrashLogger.shareIntent(this, report), getString(R.string.crash_share_title)))
+            }
+            .cancel(getString(R.string.dialog_cancel)) { sheet.close() }""",
+    )
+    main_s = main_s.replace(
+        """    private fun showModelName() {
+        deviceNameText.text = ModelCatalog.current(this)?.name
+            ?: getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE).getString(ModelCatalog.KEY_DEVICE_NAME, null)
+            ?: getString(R.string.default_device_name)
+    }""",
+        """    private fun showModelName() {
+        deviceNameText.text = Air7ColorStore.displayTitle(this)
+    }""",
+    )
+    main_p.write_text(main_s, encoding="utf-8")
     _replace_once(
         root,
         rel,
@@ -2709,6 +4117,7 @@ def _patch_main_activity(root: Path) -> None:
         deviceNameText.typeface = ThemeRes.medium(this)
         btnSettings.setImageResource(R.drawable.ic_air7_more_vert)
         btnSettings.setColorFilter(android.graphics.Color.WHITE)
+        refreshAir7ColorUi()
     }""",
     )
 
@@ -3081,6 +4490,78 @@ def _patch_main_activity(root: Path) -> None:
         findViewById<View>(R.id.air7BtnSettingsRow)?.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
+        findViewById<View>(R.id.air7SwatchGreen)?.setOnClickListener {
+            Air7ColorStore.setColor(this, Air7ColorStore.COLOR_GREEN)
+            refreshAir7ColorUi()
+            if (::manager.isInitialized && manager.isConnected()) BudsService.setAncConnectPending(this, false)
+        }
+        findViewById<View>(R.id.air7SwatchTitan)?.setOnClickListener {
+            Air7ColorStore.setColor(this, Air7ColorStore.COLOR_TITAN)
+            refreshAir7ColorUi()
+        }
+        findViewById<View>(R.id.air7PairSwitchBtn)?.setOnClickListener {
+            val pairs = Air7ColorStore.knownPairs(this)
+            if (pairs.size > 1) {
+                val active = Air7ColorStore.activeMac(this)
+                val sheet = BottomSheetDialog(this)
+                sheet.title("Switch realme Buds Air7 pair")
+                    .message("Each physical pair is tracked by its unique Bluetooth address.")
+                    .items(pairs.map { pair ->
+                        val suffix = pair.mac.takeLast(5)
+                        BottomSheetDialog.Item(
+                            "${pair.alias} · ${Air7ColorStore.colorLabel(pair.color)} ($suffix)",
+                            selected = pair.mac == active
+                        ) {
+                            Air7ColorStore.setActiveMac(this, pair.mac)
+                            refreshAir7ColorUi()
+                            toggleConnection(false)
+                        }
+                    })
+                    .cancel(getString(R.string.dialog_cancel)) { sheet.close() }
+                    .show()
+            }
+        }
+        refreshAir7ColorUi()
+    }
+
+    private fun refreshAir7ColorUi() {
+        val mac = Air7ColorStore.activeMac(this)
+        val color = Air7ColorStore.colorFor(this, mac)
+        val titan = color == Air7ColorStore.COLOR_TITAN
+        findViewById<ImageView>(R.id.air7HeroPairImage)?.setImageResource(Air7ColorStore.pairDrawable(this, mac))
+        findViewById<ImageView>(R.id.air7LeftBudImage)?.setImageResource(Air7ColorStore.leftDrawable(this, mac))
+        findViewById<ImageView>(R.id.air7RightBudImage)?.setImageResource(Air7ColorStore.rightDrawable(this, mac))
+        findViewById<ImageView>(R.id.air7CaseOpenImage)?.setImageResource(Air7ColorStore.caseOpenDrawable(this, mac))
+        findViewById<ImageView>(R.id.air7CaseClosedImage)?.setImageResource(Air7ColorStore.caseClosedDrawable(this, mac))
+
+        val title = Air7ColorStore.displayTitle(this, mac)
+        deviceNameText.text = title
+        findViewById<TextView>(R.id.air7ModelNameValue)?.text = title
+
+        val macShort = mac?.takeLast(5)
+        findViewById<TextView>(R.id.air7ColorSubtitle)?.text =
+            if (macShort != null) "${Air7ColorStore.colorLabel(color)} · BT $macShort"
+            else Air7ColorStore.colorLabel(color)
+
+        val dp2 = ThemeRes.dp(this, 2f)
+        fun paintSwatch(viewId: Int, fillHex: Int, active: Boolean) {
+            findViewById<View>(viewId)?.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(fillHex)
+                setStroke(
+                    if (active) dp2 else ThemeRes.dp(this@MainActivity, 1f),
+                    if (active) android.graphics.Color.WHITE else android.graphics.Color.rgb(58, 58, 64)
+                )
+            }
+        }
+        paintSwatch(R.id.air7SwatchGreen, android.graphics.Color.rgb(108, 140, 126), !titan)
+        paintSwatch(R.id.air7SwatchTitan, android.graphics.Color.rgb(112, 118, 124), titan)
+
+        val pairs = Air7ColorStore.knownPairs(this)
+        findViewById<View>(R.id.air7PairSwitchRow)?.visibility =
+            if (pairs.size > 1) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.air7PairSwitchLabel)?.text =
+            "${pairs.size} paired Air7 sets · ${macShort ?: "--"}"
     }
 
     private fun paintAir7EqDial(presetId: Int?, animate: Boolean = true) {
@@ -3138,7 +4619,22 @@ def apply(root: Path) -> None:
     _write_drawables(root)
     _write_eq_dial_view(root)
     _write_samsung_switch_kt(root)
+    _write_air7_color_store_kt(root)
+    _write_notification_renderer_kt(root)
     _write_activity_main_xml(root)
     _patch_theme_res(root)
     _patch_settings_and_subscreens(root)
+    _patch_bluetooth_and_notifications(root)
     _patch_main_activity(root)
+
+    # Remove unused legacy screens (developer tools, bug reporter, model test activity, theme switcher)
+    for dead_rel in (
+        "app/src/main/kotlin/com/spizganed/quickbuds/ui/DevToolsActivity.kt",
+        "app/src/main/kotlin/com/spizganed/quickbuds/ui/ReportActivity.kt",
+        "app/src/main/kotlin/com/spizganed/quickbuds/ui/ModelTestActivity.kt",
+        "app/src/main/kotlin/com/spizganed/quickbuds/ui/ThemeActivity.kt",
+    ):
+        dead_p = root / dead_rel
+        if dead_p.exists():
+            dead_p.unlink()
+

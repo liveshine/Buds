@@ -5,7 +5,7 @@ from pathlib import Path
 
 MODEL_ID = "064812"
 APP_ID = "com.liveshine.airbuds7"
-APP_REPO = "https://github.com/liveshine/Buds/tree/airbuds7-control"
+APP_REPO = "https://github.com/liveshine/Buds"
 RELEASES_API = "https://api.github.com/repos/liveshine/Buds/releases?per_page=100"
 
 def read(root, rel):
@@ -106,17 +106,62 @@ def main():
                "        }\n")
     (root / rel).write_text(s[:start] + wrapped + s[end:], encoding="utf-8")
 
-    # Telemetry stays opt-in; automatic app updates are enabled by default.
-    replace_once(root, "app/src/main/kotlin/com/spizganed/quickbuds/ui/UsagePing.kt",
-                 "if (!prefs.getBoolean(KEY_ENABLED, true)) return",
-                 "if (!prefs.getBoolean(KEY_ENABLED, false)) return")
-    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/PrivacyActivity.kt"
-    s = read(root, rel).replace("prefs.getBoolean(UsagePing.KEY_ENABLED, true)",
-                                "prefs.getBoolean(UsagePing.KEY_ENABLED, false)")
-    # Preserve the updater's default-on preference; users can disable it in Privacy & updates.
-    (root / rel).write_text(s, encoding="utf-8")
+    # Remove QuickBuds analytics/install-count pings completely while keeping pure test helpers compiling.
+    usage_rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/UsagePing.kt"
+    usage_s = read(root, usage_rel)
+    usage_s = usage_s.replace('    private const val URL_PING = "https://quickbuds-report.spizganed.workers.dev/ping"\n', "")
+    usage_s = usage_s.replace(
+        "    fun takeReply(c: Context): String? {\n"
+        "        val prefs = c.getSharedPreferences(ThemeRes.PREFS_NAME, Context.MODE_PRIVATE)\n"
+        "        return prefs.getString(KEY_REPLY, null)?.also { prefs.edit().remove(KEY_REPLY).apply() }\n"
+        "    }",
+        "    @Suppress(\"UNUSED_PARAMETER\")\n    fun takeReply(c: Context): String? = null",
+    )
+    u_start = usage_s.index("    fun send(c: Context) {")
+    usage_s = usage_s[:u_start] + "    @Suppress(\"UNUSED_PARAMETER\")\n    fun send(c: Context) = Unit\n}\n"
+    (root / usage_rel).write_text(usage_s, encoding="utf-8")
 
-    # The updater recognises only this app's namespaced release tags and assets.
+    # Remove external Ko-fi/Discord prompts and QuickBuds issue-capture dialogs.
+    (root / "app/src/main/kotlin/com/spizganed/quickbuds/ui/SupportAsk.kt").write_text('''package com.spizganed.quickbuds.ui
+
+import android.app.Activity
+import android.content.Context
+
+@Suppress("UNUSED_PARAMETER")
+object SupportAsk {
+    enum class Card { GITHUB, KOFI, DISCORD }
+
+    fun pick(
+        installedAt: Long, connections: Int, now: Long,
+        lastDay: Long, next: (Card) -> Long, off: (Card) -> Boolean
+    ): Card? = null
+
+    fun countConnection(c: Context, durationMs: Long) = Unit
+
+    fun maybeShow(activity: Activity) = Unit
+}
+''', encoding="utf-8")
+    (root / "app/src/main/kotlin/com/spizganed/quickbuds/ui/CaptureAsk.kt").write_text('''package com.spizganed.quickbuds.ui
+
+import android.app.Activity
+
+@Suppress("UNUSED_PARAMETER")
+object CaptureAsk {
+    const val ISSUE_URL = "https://github.com/liveshine/Buds/issues"
+    fun show(activity: Activity, onDone: () -> Unit = {}) = onDone()
+}
+''', encoding="utf-8")
+
+    # Keep ProblemReport scrubbing utilities for local crash/export reading, but remove QuickBuds worker upload & branding.
+    prob_rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/ProblemReport.kt"
+    prob_s = read(root, prob_rel)
+    prob_s = prob_s.replace('    private const val WORKER = "https://quickbuds-report.spizganed.workers.dev/report"\n', "")
+    prob_s = prob_s.replace('"QuickBuds ${UpdateChecker.installed(c)}', '"AirBuds 7 Control ${UpdateChecker.installed(c)}')
+    p_start = prob_s.index("    fun send(c: Context, r: Report): Pair<Boolean, String?> {")
+    prob_s = prob_s[:p_start] + "    @Suppress(\"UNUSED_PARAMETER\")\n    fun send(c: Context, r: Report): Pair<Boolean, String?> = false to null\n}\n"
+    (root / prob_rel).write_text(prob_s, encoding="utf-8")
+
+    # The updater recognises only this app's namespaced release tags and assets; beta channel is disabled.
     rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/UpdateChecker.kt"
     s = read(root, rel)
     s = s.replace('    private const val API = "https://quickbuds-report.spizganed.workers.dev/latest"\n', "")
@@ -124,13 +169,22 @@ def main():
     if s.count(old) != 1:
         raise RuntimeError("Could not find upstream update URL")
     s = s.replace(old, f'    private const val GITHUB = "{RELEASES_API}"')
-    s = s.replace("    /** Settings › App › Check for updates (default on). */",
-                  "    /** Settings › App › Check for updates (default on). */")
     s = s.replace('private const val CHANNEL_ID = "QuickBuds_Update"',
                   'private const val CHANNEL_ID = "AirBuds7_Update"')
-    # The AirBuds updater is enabled by default, like the upstream updater.
-    # Replace upstream/Worker checks with Buds releases only.
-    # Carry the release checksum with the matching APK so downloaded bytes can be verified.
+    s = s.replace(
+        "    fun setBeta(c: Context, on: Boolean) {\n"
+        "        c.getSharedPreferences(ThemeRes.PREFS_NAME, Context.MODE_PRIVATE).edit()\n"
+        "            .putBoolean(KEY_BETA, on).putLong(KEY_LAST_CHECK, 0L).apply()\n"
+        "        PacketLogger.log(\"UPDATE: beta=$on\")\n"
+        "    }",
+        "    @Suppress(\"UNUSED_PARAMETER\")\n    fun setBeta(c: Context, on: Boolean) = Unit"
+    )
+    s = s.replace(
+        "    fun beta(c: Context): Boolean =\n"
+        "        c.getSharedPreferences(ThemeRes.PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_BETA, isBeta(installed(c)))",
+        "    @Suppress(\"UNUSED_PARAMETER\")\n    fun beta(c: Context): Boolean = false"
+    )
+    (root / rel).write_text(s, encoding="utf-8")
     replace_once(root, rel,
                  "data class Release(val tag: String, val apkUrl: String?, val notes: String)",
                  "data class Release(val tag: String, val apkUrl: String?, val notes: String, val sha256: String? = null)")
@@ -146,12 +200,13 @@ def main():
     s = s.replace("private const val KEY_DIALOG_SHOWN =", "const val KEY_DIALOG_SHOWN =")
     a = s.index("    private fun release(json: JSONObject, beta: Boolean): Release? {")
     b = s.index("    /** True when [remote]", a)
-    replacement = r"""    private fun release(json: JSONObject, beta: Boolean): Release? {
+    replacement = r"""    @Suppress("UNUSED_PARAMETER")
+    private fun release(json: JSONObject, beta: Boolean): Release? {
         val releaseName = json.optString("name")
         val rawTag = json.optString("tag_name")
         if (!releaseName.startsWith("AirBuds 7 Control ") ||
-            !rawTag.startsWith("airbuds7-v") || json.optBoolean("draft")) return null
-        if (json.optBoolean("prerelease") && !beta) return null
+            !rawTag.startsWith("airbuds7-v") || json.optBoolean("draft") ||
+            json.optBoolean("prerelease")) return null
         val tag = rawTag.removePrefix("airbuds7-")
         val body = json.optString("body").takeIf { it != "null" }.orEmpty()
         val selectedAbi = when {
@@ -173,17 +228,6 @@ def main():
 
 """
     s = s[:a] + replacement + s[b:]
-    # The previous replacement block re-reads UpdateChecker.kt after changing it. Re-apply
-    # all app-specific release settings to the final in-memory source before writing it.
-    old_url = '    private const val GITHUB = "https://api.github.com/repos/spizganed/QuickBuds/releases?per_page=30"'
-    if s.count(old_url) != 1:
-        raise RuntimeError("Could not replace the final upstream release URL")
-    s = s.replace(old_url, f'    private const val GITHUB = "{RELEASES_API}"')
-    s = s.replace('    private const val API = "https://quickbuds-report.spizganed.workers.dev/latest"\\n', "")
-    s = s.replace('private const val CHANNEL_ID = "QuickBuds_Update"',
-                  'private const val CHANNEL_ID = "AirBuds7_Update"')
-    # Validate the downloaded APK's package and SHA-256. Android's Package Installer
-    # independently enforces signing-key compatibility against the installed app.
     update_helpers = '''    fun archivePackageName(context: Context, apk: File): String? = runCatching {
         context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)?.packageName
     }.getOrNull()
@@ -210,9 +254,6 @@ def main():
     (root / rel).write_text(s, encoding="utf-8")
 
     # The downloaded APK must match the advertised checksum and package ID.
-    # Android's Package Installer enforces update signer compatibility against the
-    # currently installed package; avoid a duplicate PackageInfo archive-signing check
-    # that can falsely reject valid APKs on some Android builds.
     rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/UpdateActivity.kt"
     s = read(root, rel)
     s = s.replace('val out = File(cacheDir, "quickbuds-update.apk")',
@@ -246,25 +287,27 @@ def main():
     s = s.replace(install_marker, install_check + install_marker)
     (root / rel).write_text(s, encoding="utf-8")
 
-    (root / rel).write_text(s, encoding="utf-8")
-
     # Rebrand translated UI resources. Keep original Kotlin packages/JNI names for compatibility.
     for p in (root / "app/src/main/res").glob("values*/strings.xml"):
         p.write_text(p.read_text(encoding="utf-8").replace("QuickBuds", "AirBuds 7"), encoding="utf-8")
     set_string(root, "app_name", "Airbuds")
     set_string(root, "default_device_name", "realme Buds Air7")
     set_string(root, "about_tagline", "Control realme Buds Air7 directly over Bluetooth. No Realme Link app needed.")
-    set_string(root, "about_license_body",
-        "AirBuds 7 Control is based on QuickBuds and is licensed under the GNU General Public License v3.0 or later. "
-        "Original copyright notices and credits are retained. The source code and attribution are available on GitHub.")
     set_string(root, "about_privacy_body",
-        "Install-count telemetry is off by default. If enabled, AirBuds 7 Control sends the app version and a random "
-        "install ID to the upstream QuickBuds project; it sends no earbud data. A diagnostic report is sent to that "
-        "project only when you choose Send.")
-    set_string(root, "settings_ping_sub",
-        "Optional install count sent to the upstream QuickBuds project; off by default")
-    set_string(root, "about_discord", "QuickBuds community")
-    set_string(root, "about_discord_desc", "Join the upstream QuickBuds community on Discord")
+        "AirBuds 7 Control runs locally on your device using Bluetooth. No install counts, usage analytics, or crash "
+        "telemetry are sent. Only optional update checks query GitHub releases for new versions.")
+    set_string(root, "about_privacy_reply", "")
+    set_string(root, "settings_privacy_sub", "Local Bluetooth privacy &amp; updates")
+    set_string(root, "settings_about_sub", "Version, GitHub, updates")
+    set_string(root, "crash_title", "AirBuds 7 closed unexpectedly")
+    set_string(root, "crash_saved_to",
+        "Saved to:\nDownload/AirBuds7/\n\nThis message appears once. Share it if you want to save a copy.")
+    set_string(root, "settings_background_title", "Keep background service active")
+    set_string(root, "settings_background_sub",
+        "Off by default: syncs battery on connect, shows notification, then shuts down automatically.")
+    set_string(root, "settings_background_warn_title", "Turn off background service?")
+    set_string(root, "settings_background_warn_body",
+        "Audio keeps playing. Battery syncs automatically on connect and shuts down right after to save power.")
     set_string(root, "problem_unsupported",
         "AirBuds 7 Control is made only for realme Buds Air7. Connect the supported model.")
 
@@ -277,13 +320,13 @@ def main():
     (root / rel).write_text(s, encoding="utf-8")
 
     rel = "app/src/main/kotlin/com/spizganed/quickbuds/QuickBudsApp.kt"
-    s = read(root, rel).replace('const val PUBLIC_DIR = "QuickBuds"',
-                                'const val PUBLIC_DIR = "AirBuds7"')
+    s = read(root, rel)
+    s = s.replace('const val PUBLIC_DIR = "QuickBuds"', 'const val PUBLIC_DIR = "AirBuds7"')
+    s = s.replace('QuickBuds crash report', 'AirBuds 7 Control crash report')
     (root / rel).write_text(s, encoding="utf-8")
 
     print("Prepared AirBuds 7-only app: realme Buds Air7 / 064812")
-    print("Other earbud profiles excluded; Android controls, tests, widgets, tiles and notifications retained.")
-    print("Telemetry defaults to off; Buds-only automatic update checks are enabled.")
+    print("Other earbud profiles excluded; telemetry, Ko-fi, Discord & beta channels removed.")
 
 if __name__ == "__main__":
     main()
