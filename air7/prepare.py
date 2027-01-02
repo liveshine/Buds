@@ -57,16 +57,14 @@ def main():
         }
     }.getOrDefault(false)"""
     new_detection = """    fun isBuds(context: Context, device: BluetoothDevice): Boolean = runCatching {
-        // This build contains one model only. Match its paired Bluetooth name before reading
-        // optional SDP UUIDs: on some Android devices UUID access is delayed or unavailable
-        // until after the app has already discovered the bonded device.
-        val name = device.name?.trim().orEmpty()
+        // Bluetooth names may add spaces, punctuation or a suffix depending on Android/OEM.
+        // Compare a normalized Air7 profile name so the bonded device isn't discarded.
+        val name = device.name?.lowercase()?.filter { it.isLetterOrDigit() }.orEmpty()
         ModelCatalog.all(context).any { model ->
-            val expected = model.name.trim()
-            name.equals(expected, ignoreCase = true) ||
-                name.startsWith(expected + "-", ignoreCase = true) ||
-                name.startsWith(expected + " ", ignoreCase = true)
-        }
+            val expected = model.name.lowercase().filter { it.isLetterOrDigit() }
+            name.startsWith(expected) ||
+                (name.contains("realme") && name.contains("buds") && name.contains("air7"))
+        } || prefs(context).getString(KEY_ADDRESS, null) == device.address
     }.getOrDefault(false)"""
     if device_source.count(old_detection) != 1:
         raise RuntimeError("Could not find the upstream paired-device discovery function")
