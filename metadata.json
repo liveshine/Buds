@@ -1,0 +1,5 @@
+{
+  "name": "AirBuds 7 Control",
+  "description": "Web companion console and interactive simulator for realme Buds Air7 noise control, 6-band EQ, touch gestures, and device utilities.",
+  "requestFramePermissions": []
+}
