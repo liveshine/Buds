@@ -853,12 +853,12 @@ object BudsNotificationRenderer {
     }
 
     /** Crisp filled vertical battery glyph beside each percentage label. */
-    fun batteryBitmap(context: Context, pct: Int): Bitmap {
+    fun batteryBitmap(context: Context, pct: Int, darkSurface: Boolean? = null): Bitmap {
         val w = 36
         val h = 48
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        val darkBg = isNight(context)
+        val darkBg = darkSurface ?: isNight(context)
         val trackColor = if (darkBg) Color.argb(85, 255, 255, 255) else Color.argb(65, 32, 33, 36)
         val fillColor = when {
             pct < 0 -> trackColor
@@ -896,6 +896,320 @@ object BudsNotificationRenderer {
         }
         return out
     }
+}
+""",
+    )
+
+
+def _write_connect_popup_kt(root: Path) -> None:
+    """Floating bottom connection card matching Pure OLED Black & active Green/Titanium Air7 renders."""
+    _write(
+        root,
+        "app/src/main/kotlin/com/spizganed/quickbuds/ui/ConnectPopup.kt",
+        """package com.spizganed.quickbuds.ui
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ViewTreeObserver
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.spizganed.quickbuds.R
+
+class ConnectPopup(private val context: Context) {
+
+    private val windowManager = context.getSystemService(WindowManager::class.java)
+    private val handler = Handler(Looper.getMainLooper())
+    private val autoDismiss = Runnable { dismiss() }
+
+    private var rootView: FrameLayout? = null
+    private var cardView: LinearLayout? = null
+    private var titleView: TextView? = null
+    private var slotViews: List<BatterySlot>? = null
+    private var dismissing = false
+
+    val isShowing: Boolean
+        get() = rootView != null && !dismissing
+
+    private class BatterySlot(
+        val column: LinearLayout,
+        val badge: ImageView,
+        val battIcon: ImageView,
+        val pct: TextView,
+        val isCase: Boolean,
+        val label: String
+    )
+
+    @SuppressLint("ClickableViewAccessibility")
+    fun show(deviceName: String, left: Int?, case: Int?, right: Int?) {
+        if (!Settings.canDrawOverlays(context)) return
+        if (rootView != null && !dismissing) {
+            titleView?.text = deviceName
+            updateBattery(left, case, right)
+            scheduleAutoDismiss()
+            return
+        }
+        if (dismissing) removeImmediately()
+
+        val dp = { v: Float -> ThemeRes.dp(context, v) }
+        val root = FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
+            setOnTouchListener { _, event ->
+                if (event.action == MotionEvent.ACTION_OUTSIDE || event.action == MotionEvent.ACTION_DOWN) {
+                    dismiss()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+
+        val cardBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(26f).toFloat()
+            setColor(Color.rgb(22, 22, 24))
+            setStroke(dp(1f).coerceAtLeast(1), Color.rgb(35, 35, 39))
+        }
+
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = cardBg
+            elevation = dp(10f).toFloat()
+            clipToOutline = true
+            setPadding(dp(20f), dp(20f), dp(20f), dp(18f))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                Haptics.commit(it)
+                openMain()
+                dismiss()
+            }
+        }
+
+        val mac = Air7ColorStore.activeMac(context)
+        val header = TextView(context).apply {
+            text = deviceName
+            textSize = 16.5f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        titleView = header
+
+        val batteryRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val specs = listOf(
+            Triple(Air7ColorStore.leftDrawable(context, mac), R.string.status_left, left to false),
+            Triple(Air7ColorStore.caseOpenDrawable(context, mac), R.string.status_case, case to true),
+            Triple(Air7ColorStore.rightDrawable(context, mac), R.string.status_right, right to false)
+        )
+        val slots = specs.map { (resId, labelRes, levelAndCase) ->
+            val slot = buildSlot(resId, context.getString(labelRes), levelAndCase.first, levelAndCase.second)
+            batteryRow.addView(slot.column, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            slot
+        }
+        slotViews = slots
+        card.addView(batteryRow)
+        card.addView(header, (header.layoutParams as LinearLayout.LayoutParams).apply { topMargin = dp(14f) })
+
+        val maxCardWidth = dp(420f)
+        val width = minOf(context.resources.displayMetrics.widthPixels - dp(28f), maxCardWidth)
+            .coerceAtLeast(LinearLayout.LayoutParams.WRAP_CONTENT)
+        val cardLp = FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            leftMargin = dp(14f)
+            rightMargin = dp(14f)
+            topMargin = dp(12f)
+            bottomMargin = dp(24f)
+        }
+        root.addView(card, cardLp)
+
+        val wmParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM
+        }
+
+        val animScale = animatorScale()
+        if (animScale != 0f) card.alpha = 0f
+
+        try {
+            windowManager?.addView(root, wmParams)
+        } catch (_: Exception) {
+            return
+        }
+
+        rootView = root
+        cardView = card
+        dismissing = false
+
+        if (animScale != 0f) {
+            card.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    card.viewTreeObserver.removeOnPreDrawListener(this)
+                    if (rootView !== root || dismissing) return true
+                    card.translationY = (card.height + dp(24f)).toFloat()
+                    card.animate()
+                        .alpha(1f)
+                        .translationY(0f)
+                        .setDuration(Motion.OPEN_MS)
+                        .setInterpolator(Motion.ENTER)
+                        .start()
+                    return true
+                }
+            })
+        }
+
+        scheduleAutoDismiss()
+    }
+
+    fun updateBattery(left: Int?, case: Int?, right: Int?) {
+        val slots = slotViews ?: return
+        val levels = listOf(left, case, right)
+        slots.forEachIndexed { i, slot -> bindSlot(slot, levels[i]) }
+    }
+
+    fun dismiss() {
+        handler.removeCallbacks(autoDismiss)
+        val root = rootView ?: return
+        val card = cardView ?: return
+        if (dismissing) return
+        dismissing = true
+
+        if (animatorScale() == 0f) {
+            removeImmediately()
+            return
+        }
+        val dp24 = ThemeRes.dp(context, 24f).toFloat()
+        card.animate().cancel()
+        card.animate()
+            .alpha(0f)
+            .translationY(card.height + dp24)
+            .setDuration(Motion.CLOSE_MS)
+            .setInterpolator(Motion.EXIT)
+            .withEndAction {
+                if (rootView === root) removeImmediately()
+            }
+            .start()
+    }
+
+    private fun buildSlot(
+        resId: Int,
+        labelText: String,
+        level: Int?,
+        isCase: Boolean
+    ): BatterySlot {
+        val dp = { v: Float -> ThemeRes.dp(context, v) }
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        val badge = ImageView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(64f), dp(64f))
+            setImageBitmap(BudsNotificationRenderer.badgeBitmap(context, resId, isCase))
+            contentDescription = labelText
+        }
+        val battIcon = ImageView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(12f), dp(16f)).apply { marginEnd = dp(4f) }
+            contentDescription = null
+        }
+        val pct = TextView(context).apply {
+            textSize = 15.5f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            gravity = Gravity.CENTER
+        }
+        val pctRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8f) }
+            addView(battIcon)
+            addView(pct)
+        }
+        val label = TextView(context).apply {
+            text = labelText
+            textSize = 12f
+            setTextColor(Color.rgb(142, 142, 147))
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(2f) }
+        }
+        column.addView(badge)
+        column.addView(pctRow)
+        column.addView(label)
+        return BatterySlot(column, badge, battIcon, pct, isCase, labelText).also { bindSlot(it, level) }
+    }
+
+    private fun bindSlot(slot: BatterySlot, rawLevel: Int?) {
+        val valid = rawLevel?.takeIf { it in 0..100 }
+        val pctStr = if (valid != null) "$valid%" else "—"
+        slot.pct.text = pctStr
+        slot.pct.setTextColor(if (valid != null) Color.WHITE else Color.rgb(142, 142, 147))
+        slot.battIcon.setImageBitmap(BudsNotificationRenderer.batteryBitmap(context, valid ?: -1, darkSurface = true))
+        slot.column.contentDescription = "${slot.label} $pctStr"
+    }
+
+    private fun openMain() {
+        runCatching {
+            val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+    }
+
+    private fun scheduleAutoDismiss() {
+        handler.removeCallbacks(autoDismiss)
+        handler.postDelayed(autoDismiss, 6_000L)
+    }
+
+    private fun removeImmediately() {
+        val root = rootView ?: return
+        runCatching { windowManager?.removeViewImmediate(root) }
+        rootView = null
+        cardView = null
+        titleView = null
+        slotViews = null
+        dismissing = false
+    }
+
+    private fun animatorScale(): Float = runCatching {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+    }.getOrDefault(1f)
 }
 """,
     )
@@ -2898,22 +3212,50 @@ def _patch_settings_and_subscreens(root: Path) -> None:
             this,
             prefs.getBoolean(KEY_CONNECT_POPUP, false) && canPopup()
         )
+        val connectPopupRow = SettingRowFactory.build(
+            this, R.drawable.ic_popup, R.string.settings_connect_popup_title,
+            0, connectPopupSw
+        ) { connectPopupSw.performClick() }
+        connectPopupSubtitle = SettingRowFactory.subtitle(this, connectPopupRow)
         connectPopupSw.setOnCheckedChangeListener { _, on ->
             if (revertingConnectPopup) return@setOnCheckedChangeListener
             if (!on) {
                 prefs.edit().putBoolean(KEY_CONNECT_POPUP, false).apply()
-            } else if (Settings.canDrawOverlays(this)) {
+                paintConnectPopupSubtitle()
+                return@setOnCheckedChangeListener
+            }
+            if (Settings.canDrawOverlays(this)) {
                 prefs.edit().putBoolean(KEY_CONNECT_POPUP, true).apply()
-            } else {
+                paintConnectPopupSubtitle()
+                return@setOnCheckedChangeListener
+            }
+            if (!notificationsAllowed() && android.os.Build.VERSION.SDK_INT >= 33) {
                 pendingConnectPopup = true
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1042)
+                return@setOnCheckedChangeListener
+            }
+            prefs.edit().putBoolean(KEY_CONNECT_POPUP, true).apply()
+            paintConnectPopupSubtitle()
+            val overlayIntent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            val overlaySupported = packageManager.resolveActivity(overlayIntent, 0) != null
+            val sheet = BottomSheetDialog(this)
+            if (overlaySupported) {
+                sheet.title("Connection popup enabled")
+                    .message("A floating heads-up banner will pop down whenever your Air7 connects. You can also turn on Display over other apps for the bottom card if your phone supports it.")
+                    .confirm("Use banner popup") { sheet.close() }
+                    .cancel("Overlay settings") {
+                        sheet.close()
+                        runCatching { startActivity(overlayIntent) }
+                    }
+                    .show()
+            } else {
+                sheet.title("Using heads-up banner mode")
+                    .message("This phone doesn't support Display over other apps, so AirBuds 7 will show a floating top heads-up card with your earbuds and battery when you connect.")
+                    .confirm(getString(R.string.welcome_done)) { sheet.close() }
+                    .show()
             }
         }
         connectPopupSwitch = connectPopupSw
-        val connectPopupRow = SettingRowFactory.build(
-            this, R.drawable.ic_popup, R.string.settings_connect_popup_title,
-            R.string.settings_connect_popup_sub, connectPopupSw
-        ) { connectPopupSw.performClick() }
 
         val languageRow = link(R.drawable.ic_language, R.string.settings_language_title, 0) {
             startActivity(Intent(this, LanguageActivity::class.java))
@@ -3027,6 +3369,47 @@ def _patch_settings_and_subscreens(root: Path) -> None:
         settings_rel,
         "        const val KEY_DEV_TOOLS_BUTTON = \"devToolsButton\"\n",
         "",
+    )
+    _replace_once(
+        root,
+        settings_rel,
+        "    private var connectPopupSwitch: Switch? = null",
+        "    private var connectPopupSwitch: Switch? = null\n    private var connectPopupSubtitle: android.widget.TextView? = null",
+    )
+    _replace_once(
+        root,
+        settings_rel,
+        """        if (connectPopupSwitch?.isChecked != connectOn) {
+            revertingConnectPopup = true
+            connectPopupSwitch?.isChecked = connectOn
+            revertingConnectPopup = false
+        }
+    }
+
+    /** The connect popup needs to draw over other apps. Without that, Android 16 shows it as a live update. */
+    private fun canPopup() = Settings.canDrawOverlays(this) || BudsService.liveUpdates(this)""",
+        """        if (connectPopupSwitch?.isChecked != connectOn) {
+            revertingConnectPopup = true
+            connectPopupSwitch?.isChecked = connectOn
+            revertingConnectPopup = false
+        }
+        paintConnectPopupSubtitle()
+    }
+
+    private fun notificationsAllowed(): Boolean =
+        getSystemService(android.app.NotificationManager::class.java)?.areNotificationsEnabled() != false
+
+    private fun paintConnectPopupSubtitle() {
+        val prefs = getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE)
+        val enabled = prefs.getBoolean(KEY_CONNECT_POPUP, false) && canPopup()
+        connectPopupSubtitle?.text = when {
+            enabled && Settings.canDrawOverlays(this) -> "Floating bottom card over apps"
+            enabled -> "Heads-up banner mode (no overlay needed)"
+            else -> "Pop-up card or heads-up banner when buds connect"
+        }
+    }
+
+    private fun canPopup() = Settings.canDrawOverlays(this) || notificationsAllowed() || BudsService.liveUpdates(this)""",
     )
 
     # Clean AboutActivity: zero QuickBuds links, zero Discord, zero Ko-fi, zero License card, zero Dev Tools switch
@@ -3386,8 +3769,10 @@ class KeepAliveReceiver : BroadcastReceiver() {
         }
 
         if (action == BluetoothDevice.ACTION_ACL_DISCONNECTED) {
-            context.getSystemService(NotificationManager::class.java)
-                ?.cancel(BudsService.NOTIFICATION_SYNCED_ID)
+            context.getSystemService(NotificationManager::class.java)?.apply {
+                cancel(BudsService.NOTIFICATION_SYNCED_ID)
+                cancel(BudsService.NOTIFICATION_POPUP_ID)
+            }
             if (BudsDevice.savedAddress(context) == device.address && !BudsService.backgroundAllowed(context)) {
                 val st = WidgetStateStore.read(context)
                 if (st.connected) WidgetStateStore.update(context) { it.connected = false }
@@ -3575,14 +3960,91 @@ internal fun startNoThrow(start: () -> Unit, refused: (IllegalStateException) ->
 
     private fun scheduleQuickSyncSettle() {
         if (bindCount > 0 || backgroundAllowed(this)) return
+        val waitMs = if (connectPopup?.isShowing == true) QUICK_SYNC_OVERLAY_SETTLE_MS else QUICK_SYNC_SETTLE_MS
         handler.removeCallbacks(quickSyncFinish)
-        handler.postDelayed(quickSyncFinish, QUICK_SYNC_SETTLE_MS)
+        handler.postDelayed(quickSyncFinish, waitMs)
     }
 
     private fun scheduleQuickSyncTimeout() {
         if (bindCount > 0 || backgroundAllowed(this)) return
         handler.removeCallbacks(quickSyncFinish)
         handler.postDelayed(quickSyncFinish, QUICK_SYNC_TIMEOUT_MS)
+    }
+
+    private fun buildFastPairRemoteViews(
+        mac: String?,
+        deviceTitle: String,
+        st: WidgetStateStore.State
+    ): android.widget.RemoteViews {
+        val v = android.widget.RemoteViews(packageName, R.layout.notification_battery)
+        val rings = intArrayOf(R.id.n_ring_l, R.id.n_ring_c, R.id.n_ring_r)
+        val batts = intArrayOf(R.id.n_batt_l, R.id.n_batt_c, R.id.n_batt_r)
+        val pcts = intArrayOf(R.id.n_pct_l, R.id.n_pct_c, R.id.n_pct_r)
+        val levels = intArrayOf(st.leftBattery, st.caseBattery, st.rightBattery)
+        val resIds = intArrayOf(
+            com.spizganed.quickbuds.ui.Air7ColorStore.leftDrawable(this, mac),
+            com.spizganed.quickbuds.ui.Air7ColorStore.caseOpenDrawable(this, mac),
+            com.spizganed.quickbuds.ui.Air7ColorStore.rightDrawable(this, mac)
+        )
+        v.setTextViewText(R.id.n_title, deviceTitle)
+        v.setViewVisibility(R.id.n_col_c, android.view.View.VISIBLE)
+        v.setViewVisibility(R.id.n_col_r, android.view.View.VISIBLE)
+        for (slot in 0..2) {
+            v.setImageViewBitmap(
+                rings[slot],
+                com.spizganed.quickbuds.ui.BudsNotificationRenderer.badgeBitmap(this, resIds[slot], isCase = (slot == 1))
+            )
+            v.setImageViewBitmap(
+                batts[slot],
+                com.spizganed.quickbuds.ui.BudsNotificationRenderer.batteryBitmap(this, levels[slot])
+            )
+            v.setTextViewText(pcts[slot], if (levels[slot] >= 0) "${levels[slot]}%" else "–")
+        }
+        return v
+    }
+
+    private var popupBannerShown = false
+    private var popupBannerKey: String? = null
+
+    private fun dismissPopupBanner() {
+        popupBannerShown = false
+        popupBannerKey = null
+        runCatching { getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_POPUP_ID) }
+    }
+
+    private fun showHeadsUpConnectionPopup(name: String, st: WidgetStateStore.State) {
+        val key = "${st.leftBattery}/${st.caseBattery}/${st.rightBattery}"
+        if (popupBannerShown && popupBannerKey == key) return
+        popupBannerShown = true
+        popupBannerKey = key
+        createChannels()
+        val mac = com.spizganed.quickbuds.ui.Air7ColorStore.activeMac(this)
+        val open = android.app.PendingIntent.getActivity(
+            this,
+            4,
+            Intent(this, com.spizganed.quickbuds.ui.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        val parts = listOfNotNull(
+            st.leftBattery.takeIf { it >= 0 }?.let { "L $it%" },
+            st.caseBattery.takeIf { it >= 0 }?.let { "Case $it%" },
+            st.rightBattery.takeIf { it >= 0 }?.let { "R $it%" }
+        ).joinToString(" · ")
+        val rv = buildFastPairRemoteViews(mac, name, st)
+        val notif = Notification.Builder(this, CHANNEL_POPUP_ID)
+            .setContentTitle(name)
+            .setContentText(parts)
+            .setSmallIcon(R.drawable.ic_stat_buds)
+            .setContentIntent(open)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setCustomContentView(rv)
+            .setCustomBigContentView(rv)
+            .setStyle(Notification.DecoratedCustomViewStyle())
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setTimeoutAfter(POPUP_BANNER_MS)
+            .build()
+        runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_POPUP_ID, notif) }
     }
 
     private fun postDetachedBatteryNotification() {
@@ -3646,29 +4108,7 @@ internal fun startNoThrow(start: () -> Unit, refused: (IllegalStateException) ->
                 b.extras.putBoolean("android.requestPromotedOngoing", true)
             }
         } else if (full && st.connected && (detached || linkUp()) && known) {
-            val v = android.widget.RemoteViews(packageName, R.layout.notification_battery)
-            val rings = intArrayOf(R.id.n_ring_l, R.id.n_ring_c, R.id.n_ring_r)
-            val batts = intArrayOf(R.id.n_batt_l, R.id.n_batt_c, R.id.n_batt_r)
-            val pcts = intArrayOf(R.id.n_pct_l, R.id.n_pct_c, R.id.n_pct_r)
-            val resIds = intArrayOf(
-                com.spizganed.quickbuds.ui.Air7ColorStore.leftDrawable(this, mac),
-                com.spizganed.quickbuds.ui.Air7ColorStore.caseOpenDrawable(this, mac),
-                com.spizganed.quickbuds.ui.Air7ColorStore.rightDrawable(this, mac)
-            )
-            v.setTextViewText(R.id.n_title, deviceTitle)
-            v.setViewVisibility(R.id.n_col_c, android.view.View.VISIBLE)
-            v.setViewVisibility(R.id.n_col_r, android.view.View.VISIBLE)
-            for (slot in 0..2) {
-                v.setImageViewBitmap(
-                    rings[slot],
-                    com.spizganed.quickbuds.ui.BudsNotificationRenderer.badgeBitmap(this, resIds[slot], isCase = (slot == 1))
-                )
-                v.setImageViewBitmap(
-                    batts[slot],
-                    com.spizganed.quickbuds.ui.BudsNotificationRenderer.batteryBitmap(this, levels[slot])
-                )
-                v.setTextViewText(pcts[slot], if (levels[slot] >= 0) "${levels[slot]}%" else "–")
-            }
+            val v = buildFastPairRemoteViews(mac, deviceTitle, st)
             b.setCustomContentView(v)
                 .setCustomBigContentView(v)
                 .setStyle(Notification.DecoratedCustomViewStyle())
@@ -3812,10 +4252,88 @@ internal fun startNoThrow(start: () -> Unit, refused: (IllegalStateException) ->
     _replace_once(
         root,
         svc_rel,
+        """        getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(
+            channel(CHANNEL_ID, getString(R.string.settings_background_title), NotificationManager.IMPORTANCE_MIN),
+            channel(CHANNEL_FULL_ID, getString(R.string.problem_cat_battery), NotificationManager.IMPORTANCE_LOW)) +
+            // Only Android 16 has the live update. It pops up, so it has high importance, with no sound.
+            if (android.os.Build.VERSION.SDK_INT < 36) emptyList() else listOf(
+                channel(CHANNEL_LIVE_ID, getString(R.string.settings_connect_popup_title), NotificationManager.IMPORTANCE_HIGH)
+                    .apply { description = getString(R.string.settings_connect_popup_sub) }))""",
+        """        val popupCh = channel(CHANNEL_POPUP_ID, getString(R.string.settings_connect_popup_title), NotificationManager.IMPORTANCE_HIGH)
+            .apply { description = getString(R.string.settings_connect_popup_sub) }
+        val channels = mutableListOf(
+            channel(CHANNEL_ID, getString(R.string.settings_background_title), NotificationManager.IMPORTANCE_MIN),
+            channel(CHANNEL_FULL_ID, getString(R.string.problem_cat_battery), NotificationManager.IMPORTANCE_LOW),
+            popupCh
+        )
+        if (android.os.Build.VERSION.SDK_INT >= 36) {
+            channels.add(
+                channel(CHANNEL_LIVE_ID, getString(R.string.settings_connect_popup_title), NotificationManager.IMPORTANCE_HIGH)
+                    .apply { description = getString(R.string.settings_connect_popup_sub) }
+            )
+        }
+        getSystemService(NotificationManager::class.java).createNotificationChannels(channels)""",
+    )
+    _replace_once(
+        root,
+        svc_rel,
+        """        if (!Settings.canDrawOverlays(this)) {
+            // The status bar chip already shows the levels as a live update.
+            if (android.os.Build.VERSION.SDK_INT >= 36 && liveUpdates(this) && !liveChip()) showLiveConnectionUpdate(name, st)
+            return
+        }""",
+        """        if (!Settings.canDrawOverlays(this)) {
+            if (android.os.Build.VERSION.SDK_INT >= 36 && liveUpdates(this) && !liveChip()) {
+                showLiveConnectionUpdate(name, st)
+            } else {
+                showHeadsUpConnectionPopup(name, st)
+            }
+            return
+        }""",
+    )
+    _replace_once(
+        root,
+        svc_rel,
+        """        if (fromSleep) { svcLog("[SVC] Sleep: widget state kept"); dismissConnectPopup(); dismissLiveConnectionUpdate(); updateNotification(); return }""",
+        """        if (fromSleep) { svcLog("[SVC] Sleep: widget state kept"); dismissConnectPopup(); dismissLiveConnectionUpdate(); dismissPopupBanner(); updateNotification(); return }""",
+    )
+    _replace_once(
+        root,
+        svc_rel,
+        """        } else {
+            connectPopupShown = false
+            dismissLiveConnectionUpdate()
+            dismissConnectPopup()""",
+        """        } else {
+            connectPopupShown = false
+            dismissLiveConnectionUpdate()
+            dismissPopupBanner()
+            dismissConnectPopup()""",
+    )
+    _replace_once(
+        root,
+        svc_rel,
+        """            val name = com.spizganed.quickbuds.ui.Air7ColorStore.displayTitle(this)
+            showLiveConnectionUpdate(name, WidgetStateStore.read(this))
+        }""",
+        """            val name = com.spizganed.quickbuds.ui.Air7ColorStore.displayTitle(this)
+            showLiveConnectionUpdate(name, WidgetStateStore.read(this))
+        } else if (popupBannerShown) {
+            val name = com.spizganed.quickbuds.ui.Air7ColorStore.displayTitle(this)
+            showHeadsUpConnectionPopup(name, WidgetStateStore.read(this))
+        }""",
+    )
+    _replace_once(
+        root,
+        svc_rel,
         '        const val ACTION_FORCE_CONNECT = "com.spizganed.quickbuds.FORCE_CONNECT"',
+        '        private const val CHANNEL_POPUP_ID = "AirBuds7_ConnectPopup"\n'
+        '        const val NOTIFICATION_POPUP_ID = 4\n'
+        '        private const val POPUP_BANNER_MS = 6_500L\n'
         '        const val NOTIFICATION_SYNCED_ID = 3\n'
         '        const val ACTION_QUICK_SYNC = "com.spizganed.quickbuds.QUICK_SYNC"\n'
         '        private const val QUICK_SYNC_SETTLE_MS = 2_200L\n'
+        '        private const val QUICK_SYNC_OVERLAY_SETTLE_MS = 6_500L\n'
         '        private const val QUICK_SYNC_TIMEOUT_MS = 14_000L\n'
         '        const val ACTION_FORCE_CONNECT = "com.spizganed.quickbuds.FORCE_CONNECT"',
     )
@@ -4621,6 +5139,7 @@ def apply(root: Path) -> None:
     _write_samsung_switch_kt(root)
     _write_air7_color_store_kt(root)
     _write_notification_renderer_kt(root)
+    _write_connect_popup_kt(root)
     _write_activity_main_xml(root)
     _patch_theme_res(root)
     _patch_settings_and_subscreens(root)
