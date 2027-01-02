@@ -2899,6 +2899,252 @@ impl Brand {
 ''')
 
 
+
+    # ---------------- Connect UI: keep Bluetooth usable while disconnected ----------------
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/MainActivity.kt"
+
+    # Never hide the model name. It identifies the device even while its RFCOMM link is down.
+    replace_once(
+        rel,
+        """        // INVISIBLE, not GONE: the battery tile keeps its height, so nothing jumps on connect.
+        if (first || animatorScale() == 0f) {
+            deviceNameText.visibility = if (connected) View.VISIBLE else View.INVISIBLE
+            deviceNameText.alpha = 1f
+        } else {
+            deviceNameText.visibility = View.VISIBLE
+            deviceNameText.animate().alpha(if (connected) 1f else 0f).setDuration(CARD_ANIM_MS)
+                .withEndAction { if (!connected) deviceNameText.visibility = View.INVISIBLE }.start()
+        }""",
+        """        // The Connect card always identifies the Air7; connection state belongs in the subtitle.
+        deviceNameText.visibility = View.VISIBLE
+        deviceNameText.alpha = 1f"""
+    )
+
+    # The original home screen disabled every top-level tile when disconnected. That disabled
+    # our Bluetooth settings row as well. Only audio controls are gated on the RFCOMM link.
+    replace_once(
+        rel,
+        """        val alpha = if (connected) 1f else DISABLED_ALPHA
+        for (i in 0 until tiles.childCount) {
+            val tile = tiles.getChildAt(i)
+            if (tile === batteryCard) continue
+            setEnabledDeep(tile, connected)
+            if (first || animatorScale() == 0f) tile.alpha = alpha
+            else tile.animate().alpha(alpha).setDuration(CARD_ANIM_MS).start()
+        }""",
+        """        findViewById<View>(R.id.connectTitle).isEnabled = true
+        findViewById<View>(R.id.connectTitle).alpha = 1f
+        findViewById<View>(R.id.bluetoothCard).isEnabled = true
+        findViewById<View>(R.id.bluetoothCard).alpha = 1f
+        findViewById<View>(R.id.bluetoothSettingsButton).isEnabled = true
+        findViewById<View>(R.id.bluetoothSettingsButton).alpha = 1f
+        setEnabledDeep(findViewById(R.id.modeOptionsRow), connected)
+        setEnabledDeep(findViewById(R.id.ancLevelsRow), connected)
+        setEnabledDeep(featureList, connected)"""
+    )
+
+    # The device row is an explicit connect/disconnect action. If there is no paired Air7,
+    # guide the user to pair it rather than silently sending a command to no device.
+    replace_once(
+        rel,
+        """            } else toggleConnection(false)
+        }
+
+        applyThemeTints()""",
+        """            } else connectAirbuds()
+        }
+
+        applyThemeTints()"""
+    )
+
+    connect_action = '''    private fun connectAirbuds() {
+        if (!phoneBluetoothEnabled()) {
+            findViewById<TextView>(R.id.deviceStatus).text = "Bluetooth is off · Tap Bluetooth above"
+            openBluetoothPanel()
+            return
+        }
+        if (!hasBluetoothPermissions()) {
+            findViewById<TextView>(R.id.deviceStatus).text = "Allow Nearby devices permission to connect"
+            checkPermissions()
+            return
+        }
+        val pairedDevice = runCatching { BudsDevice.find(this) }.getOrNull()
+        if (pairedDevice == null) {
+            findViewById<TextView>(R.id.deviceStatus).text = "Not paired · Pair Airbuds in Bluetooth settings"
+            Toast.makeText(this, "Pair realme Buds Air7 in Bluetooth settings, then return and tap this card.", Toast.LENGTH_LONG).show()
+            openBluetoothPanel()
+            return
+        }
+        findViewById<TextView>(R.id.deviceStatus).text = "Connecting…"
+        toggleConnection(false)
+    }
+
+'''
+    replace_once(
+        rel,
+        "    private fun toggleConnection(connected: Boolean) {",
+        connect_action + "    private fun toggleConnection(connected: Boolean) {"
+    )
+
+    # A failed attempt returns to an actionable status rather than leaving the card stuck at
+    # a hidden Connect/Connecting label inside the old header.
+    replace_once(
+        rel,
+        """        connPill.postDelayed({
+            if (lastConnShown == null) renderConnectionPill(WidgetStateStore.read(this).connected)
+        }, 25_000)""",
+        """        connPill.postDelayed({
+            val current = WidgetStateStore.read(this)
+            if (!current.connected) {
+                findViewById<TextView>(R.id.deviceStatus).text = "Not connected · Tap to retry"
+                renderConnectionPill(false)
+            }
+        }, 12_000)"""
+    )
+
+    # Paint the device summary and device pill after the old connection renderer runs.
+    replace_once(
+        rel,
+        """    private fun renderWear(state: WidgetStateStore.State) {
+        setConnectedUi(state.connected)
+        // The header pill shows the same state, with its own transition.
+        renderConnectionPill(state.connected, state.leftBattery >= 0 || state.caseBattery >= 0 || state.rightBattery >= 0)
+    }""",
+        """    private fun renderWear(state: WidgetStateStore.State) {
+        setConnectedUi(state.connected)
+        renderConnectionPill(state.connected, state.leftBattery >= 0 || state.caseBattery >= 0 || state.rightBattery >= 0)
+        val levels = buildList {
+            if (state.leftBattery >= 0) add("L " + state.leftBattery + "%")
+            if (state.rightBattery >= 0) add("R " + state.rightBattery + "%")
+        }
+        val paired = runCatching { BudsDevice.find(this) != null }.getOrDefault(false)
+        findViewById<TextView>(R.id.deviceStatus).text = when {
+            state.connected -> (listOf("Connected") + levels).joinToString(" · ")
+            paired -> "Not connected · Tap to connect"
+            else -> "Not paired · Tap to pair"
+        }
+        styleConnectDeviceHeader()
+    }"""
+    )
+
+    # A clean device pill surface, independent of old QuickBuds theme/ripple backgrounds.
+    insert_style = '''    private fun styleConnectDeviceHeader() {
+        val p = ThemeRes.palette(this)
+        val fill = if (p.isLight) android.graphics.Color.WHITE else android.graphics.Color.rgb(43, 43, 43)
+        connPill.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = ThemeRes.dp(this@MainActivity, 999f).toFloat()
+            setColor(fill)
+        }
+    }
+
+'''
+    replace_once(
+        rel,
+        "    private fun setupConnectUi() {",
+        insert_style + "    private fun setupConnectUi() {"
+    )
+
+    # Use plain native GradientDrawables for circles, bars and surfaces. The former theme
+    # wrapper produced transparent backgrounds in this app's runtime theme, causing the
+    # missing circles and ANC bars shown in the user's screenshot.
+    replace_once(
+        rel,
+        """        val active = when (mode) {
+            "Transparency" -> "transparency"
+            "Off" -> "off"
+            else -> "anc"
+        }""",
+        """        val active = if (connectedUi != true) "" else when (mode) {
+            "Transparency" -> "transparency"
+            "Off" -> "off"
+            else -> "anc"
+        }"""
+    )
+    replace_once(
+        rel,
+        "            val selected = key == active",
+        "            val selected = connectedUi == true && key == active"
+    )
+    replace_once(
+        rel,
+        """            button.background = ThemeRes.ripple(
+                this,
+                ThemeRes.card(this, 999f, if (selected) selectedFill else idleFill, true)
+            )""",
+        """            button.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(if (selected) selectedFill else idleFill)
+            }"""
+    )
+    replace_once(
+        rel,
+        "            val selected = mode == target",
+        "            val selected = connectedUi == true && mode == target"
+    )
+
+    # Replace the device surfaces with predictable light/dark fills and a neutral inner pill.
+    replace_once(
+        rel,
+        """    private fun applyConnectUiTheme() {
+        val p = ThemeRes.palette(this)
+        val connectCardFill = if (p.isLight) p.card else android.graphics.Color.rgb(30, 30, 32)
+        findViewById<View>(R.id.bluetoothCard).background = ThemeRes.card(this, 25f, connectCardFill, true)
+        batteryCard.background = ThemeRes.card(this, 25f, connectCardFill, true)
+        connPill.background = ThemeRes.ripple(this, android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))""",
+        """    private fun applyConnectUiTheme() {
+        val p = ThemeRes.palette(this)
+        val connectCardFill = if (p.isLight) android.graphics.Color.WHITE else android.graphics.Color.rgb(25, 25, 25)
+        findViewById<View>(R.id.bluetoothCard).background = connectSurface(connectCardFill, 25f)
+        batteryCard.background = connectSurface(connectCardFill, 25f)
+        styleConnectDeviceHeader()"""
+    )
+
+    # Shared native rounded-rectangle surface. Keeping it independent from ThemeRes avoids
+    # old palette-specific states leaking an olive tint into the device pill.
+    replace_once(
+        rel,
+        "    private fun styleConnectDeviceHeader() {",
+        """    private fun connectSurface(fill: Int, radiusDp: Float): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = ThemeRes.dp(this@MainActivity, radiusDp).toFloat()
+            setColor(fill)
+        }
+
+    private fun styleConnectDeviceHeader() {"""
+    )
+
+    # Make the four ANC bars visible in both themes and only highlight a bar when connected.
+    # Existing level cells remain Air7-profile-gated by configureConnectLevelButtons().
+    replace_once(
+        rel,
+        "    private fun openBluetoothPanel() {",
+        """    private fun openBluetoothPanel() {"""
+    )
+
+    # Add an id to the three-button row so disconnected state can disable writes without
+    # disabling Bluetooth settings, the device connect row or the More link.
+    rel = "app/src/main/res/layout/activity_main.xml"
+    layout = read(rel)
+    old_row = """                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="horizontal"
+                            android:gravity="center">"""
+    new_row = """                        <LinearLayout
+                            android:id="@+id/modeOptionsRow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="horizontal"
+                            android:gravity="center">"""
+    if layout.count(old_row) != 1:
+        raise RuntimeError("Could not identify the Connect mode-buttons row")
+    write(rel, layout.replace(old_row, new_row))
+
+
     print("Air7 pruning complete: OPPO/realme driver retained; Soundcore/Samsung paths removed from Android runtime build.")
     print("R8 minification/resource shrinking enabled; Rust JNI methods are explicitly kept.")
 
