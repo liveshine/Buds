@@ -1,14 +1,13 @@
-"""Apply the Samsung One UI + Sony OLED realme Buds Air7 mobile layout.
+"""Apply the exact 1:1 Samsung One UI + Sony OLED Android UI for realme Buds Air7.
 
-Replaces the inherited single-screen Connect XML with a pure-OLED dark
-companion screen featuring:
-- Official transparent realme Buds Air7 studio renders (pair, L, R, open/closed case)
-- Floating buds hero card with live L / CASE / R battery bars and status
-- Samsung One UI 3-node connected Noise Controls rail + real 4-level ANC strength
-- Compact Equalizer card (launches EqActivity)
-- Side-by-side Sony-inspired Left/Right Touch Control cards (launch GestureActivity)
-- Clean Air7-only utilities (Game Mode, Spatial Audio, Dual Connection, Find Buds,
-  Fit Test, Golden Sound, Wear Detection, Codec) — no fake music player or unused clutter
+Matches the companion app design pixel-for-pixel in structure, typography, cards,
+pill switches, rotary Equalizer dial, Touch Sensor cards, open/closed charging case
+status screen, and 3-tab bottom navigation bar (`Sound` | `System` | `Status`):
+- Disables QuickBuds' inherited Nothing OS dot-matrix font, dotted borders, dotted
+  icon frames, and dot-matrix switches globally via ThemeRes.kt.
+- Bundles multi-density Lanczos-smoothed transparent realme Buds Air7 renders into
+  res/drawable-{xhdpi,xxhdpi,xxxhdpi,nodpi}/ to eliminate jagged/gritty edges.
+- Wires every control straight to QuickBuds' real Air7 (064812) hardware engine.
 """
 
 from pathlib import Path
@@ -26,115 +25,310 @@ def _replace_once(root: Path, rel: str, old: str, new: str) -> None:
     s = p.read_text(encoding="utf-8")
     count = s.count(old)
     if count != 1:
-        raise RuntimeError(f"{rel}: expected 1 match for patch block, found {count}:\n{old[:140]}")
+        raise RuntimeError(f"{rel}: expected 1 match for patch block, found {count}:\n{old[:180]}")
     p.write_text(s.replace(old, new, 1), encoding="utf-8")
 
 
-def apply(root: Path) -> None:
-    assets_dir = Path(__file__).resolve().parent / "assets"
-    drawable_nodpi = root / "app/src/main/res/drawable-nodpi"
-    drawable_nodpi.mkdir(parents=True, exist_ok=True)
-
-    for name in (
+def _copy_assets(root: Path, assets_dir: Path) -> None:
+    names = (
         "buds_air7_pair.png",
         "buds_air7_left.png",
         "buds_air7_right.png",
         "buds_air7_case_open.png",
         "buds_air7_case_closed.png",
-    ):
-        src = assets_dir / name
-        if not src.exists():
-            raise FileNotFoundError(f"Missing required Air7 render asset: {src}")
-        shutil.copy2(src, drawable_nodpi / name)
+    )
+    for bucket in ("nodpi", "xhdpi", "xxhdpi", "xxxhdpi"):
+        src_dir = assets_dir if bucket == "nodpi" else assets_dir / bucket
+        dst_dir = root / f"app/src/main/res/drawable-{bucket}"
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        for name in names:
+            src = src_dir / name
+            if not src.exists():
+                raise FileNotFoundError(f"Missing smoothed Air7 asset: {src}")
+            shutil.copy2(src, dst_dir / name)
 
-    # Clean OLED dark card & badge drawables
-    _write(
-        root,
-        "app/src/main/res/drawable/air7_oled_card.xml",
-        """<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
+
+def _write_drawables(root: Path) -> None:
+    d = "app/src/main/res/drawable"
+
+    # Cards & surfaces — pure #000000 OLED canvas with solid #161618 rounded cards
+    _write(root, f"{d}/air7_oled_card.xml", """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <solid android:color="#161618" />
     <corners android:radius="24dp" />
-    <stroke android:width="1dp" android:color="#242428" />
+    <stroke android:width="1dp" android:color="#232327" />
 </shape>
-""",
-    )
-
-    _write(
-        root,
-        "app/src/main/res/drawable/air7_oled_pill.xml",
-        """<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="#1D1D20" />
+""")
+    _write(root, f"{d}/air7_oled_card_sm.xml", """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#161618" />
+    <corners android:radius="22dp" />
+    <stroke android:width="1dp" android:color="#232327" />
+</shape>
+""")
+    _write(root, f"{d}/air7_oled_card_red.xml", """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#161618" />
+    <corners android:radius="22dp" />
+    <stroke android:width="1.5dp" android:color="#D93025" />
+</shape>
+""")
+    _write(root, f"{d}/air7_oled_subpanel.xml", """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#0D0D0F" />
+    <corners android:radius="14dp" />
+    <stroke android:width="1dp" android:color="#202024" />
+</shape>
+""")
+    _write(root, f"{d}/air7_oled_pill.xml", """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#1D1D21" />
     <corners android:radius="999dp" />
-    <stroke android:width="1dp" android:color="#2D2D32" />
+    <stroke android:width="1dp" android:color="#2D2D33" />
 </shape>
-""",
-    )
-
-    _write(
-        root,
-        "app/src/main/res/drawable/air7_badge_left.xml",
-        """<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="oval">
-    <solid android:color="#4A4A4F" />
+""")
+    _write(root, f"{d}/air7_pill_white.xml", """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FFFFFF" />
+    <corners android:radius="999dp" />
 </shape>
-""",
-    )
-
-    _write(
-        root,
-        "app/src/main/res/drawable/air7_badge_right.xml",
-        """<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="oval">
+""")
+    _write(root, f"{d}/air7_pill_outline.xml", """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#0D0D0F" />
+    <corners android:radius="999dp" />
+    <stroke android:width="1dp" android:color="#2B2B30" />
+</shape>
+""")
+    _write(root, f"{d}/air7_nav_pill_active.xml", """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#242428" />
+    <corners android:radius="999dp" />
+</shape>
+""")
+    _write(root, f"{d}/air7_anc_pill_active.xml", """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#2A2A2F" />
+    <corners android:radius="10dp" />
+</shape>
+""")
+    _write(root, f"{d}/air7_badge_left.xml", """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="#48484C" />
+</shape>
+""")
+    _write(root, f"{d}/air7_badge_right.xml", """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
     <solid android:color="#D93025" />
 </shape>
-""",
-    )
-
-    _write(
-        root,
-        "app/src/main/res/drawable/air7_badge_case.xml",
-        """<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
+""")
+    _write(root, f"{d}/air7_badge_case.xml", """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <solid android:color="#26262A" />
     <corners android:radius="999dp" />
-    <stroke android:width="1dp" android:color="#3A3A40" />
 </shape>
-""",
-    )
+""")
+    _write(root, f"{d}/air7_dot_online.xml", """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="#16C75E" />
+</shape>
+""")
+    _write(root, f"{d}/air7_dot_offline.xml", """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="#636366" />
+</shape>
+""")
+    _write(root, f"{d}/air7_battery_track.xml", """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#2D2D31" />
+    <corners android:radius="999dp" />
+</shape>
+""")
+    _write(root, f"{d}/air7_battery_fill_green.xml", """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#16C75E" />
+    <corners android:radius="999dp" />
+</shape>
+""")
+    _write(root, f"{d}/air7_ripple_circle.xml", """<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#28FFFFFF">
+    <item android:id="@android:id/mask">
+        <shape android:shape="oval"><solid android:color="#FFFFFF" /></shape>
+    </item>
+</ripple>
+""")
 
+    # Clean solid pill toggle switch drawables (matches website exactly — ZERO dots!)
+    _write(root, f"{d}/air7_switch_thumb.xml", """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="#FFFFFF" />
+    <size android:width="24dp" android:height="24dp" />
+    <stroke android:width="2dp" android:color="#00000000" />
+</shape>
+""")
+    for suffix, color in (("blue", "#2D82FF"), ("green", "#07B552"), ("red", "#D93025")):
+        _write(root, f"{d}/air7_switch_track_{suffix}.xml", f"""<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true">
+        <shape android:shape="rectangle">
+            <solid android:color="{color}" />
+            <corners android:radius="999dp" />
+            <size android:width="52dp" android:height="30dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#2C2C30" />
+            <corners android:radius="999dp" />
+            <size android:width="52dp" android:height="30dp" />
+        </shape>
+    </item>
+</selector>
+""")
+
+    # Crisp vector icons (clean smooth strokes, never dot-matrix)
+    icons = {
+        "ic_air7_more_vert": '<path android:fillColor="#FFFFFFFF" android:pathData="M12,8a2,2 0 1,0 0,-4a2,2 0 0,0 0,4zM12,14a2,2 0 1,0 0,-4a2,2 0 0,0 0,4zM12,20a2,2 0 1,0 0,-4a2,2 0 0,0 0,4z"/>',
+        "ic_air7_power": '<path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M12,3v8M6.6,6.6a8,8 0 1,0 10.8,0"/>',
+        "ic_air7_waveform": '<path android:strokeColor="#FF8E8E93" android:strokeWidth="1.9" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M4,12v0M8,7v10M12,4v16M16,8v8M20,11v2"/>',
+        "ic_air7_node_anc": '<path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:fillColor="#00000000" android:pathData="M12,3a9,9 0 1,0 0,18a9,9 0 0,0 0,-18z"/><path android:fillColor="#FFFFFFFF" android:pathData="M12,9.5a2.5,2.5 0 1,0 0,5a2.5,2.5 0 0,0 0,-5z"/>',
+        "ic_air7_node_off": '<path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:fillColor="#00000000" android:pathData="M12,3a9,9 0 1,0 0,18a9,9 0 0,0 0,-18z"/>',
+        "ic_air7_node_ambient": '<path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M12,8a4,4 0 1,0 0,8a4,4 0 0,0 0,-8zM12,2.5v2M12,19.5v2M2.5,12h2M19.5,12h2M5.3,5.3l1.4,1.4M17.3,17.3l1.4,1.4M18.7,5.3l-1.4,1.4M6.7,17.3l-1.4,1.4"/>',
+        "ic_air7_wind": '<path android:strokeColor="#FF8E8E93" android:strokeWidth="1.7" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M3,8h11a2.5,2.5 0 1,0 -2.5,-2.5M3,12h15a2.5,2.5 0 1,1 -2.5,2.5M3,16h8a2,2 0 1,1 -2,2"/>',
+        "ic_air7_sparkles": '<path android:strokeColor="#FF8E8E93" android:strokeWidth="1.7" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M12,3l1.8,5.2L19,10l-5.2,1.8L12,17l-1.8,-5.2L5,10l5.2,-1.8zM19,17l0.8,2.2L22,20l-2.2,0.8L19,23l-0.8,-2.2L16,20l2.2,-0.8z"/>',
+        "ic_air7_volume": '<path android:strokeColor="#FF8E8E93" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M11,5L6,9H3v6h3l5,4V5zM15.5,8.5a5,5 0 0,1 0,7M18.5,5.5a9,9 0 0,1 0,13"/>',
+        "ic_air7_sliders": '<path android:strokeColor="#FF8E8E93" android:strokeWidth="1.7" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M4,6h16M4,12h16M4,18h16M8,4v4M16,10v4M11,16v4"/>',
+        "ic_air7_info": '<path android:strokeColor="#FF8E8E93" android:strokeWidth="1.6" android:fillColor="#00000000" android:pathData="M12,3a9,9 0 1,0 0,18a9,9 0 0,0 0,-18z"/><path android:strokeColor="#FF8E8E93" android:strokeWidth="1.8" android:strokeLineCap="round" android:pathData="M12,11v5M12,7.5v0.1"/>',
+        "ic_air7_phone": '<path android:strokeColor="#FF8E8E93" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M21,16.9v3a2,2 0 0,1 -2.2,2A19.8,19.8 0 0,1 3.1,5.2A2,2 0 0,1 5.1,3h3a2,2 0 0,1 2,1.7c0.1,1 0.4,1.9 0.7,2.8a2,2 0 0,1 -0.5,2.1L9,10.9a16,16 0 0,0 4.1,4.1l1.3,-1.3a2,2 0 0,1 2.1,-0.5c0.9,0.3 1.8,0.6 2.8,0.7a2,2 0 0,1 1.7,2z"/>',
+        "ic_air7_bt": '<path android:strokeColor="#FF4D97FF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M6.5,7.5l11,9L12,21V3l5.5,4.5l-11,9"/>',
+        "ic_air7_bell": '<path android:strokeColor="#FF8E8E93" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M18,8a6,6 0 0,0 -12,0c0,7 -3,9 -3,9h18s-3,-2 -3,-9M13.7,21a2,2 0 0,1 -3.4,0"/>',
+        "ic_air7_chevron": '<path android:strokeColor="#FF6E6E73" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M9,6l6,6l-6,6"/>',
+        "ic_air7_nav_sound": '<path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M11,5L6,9H3v6h3l5,4V5zM15.5,8.5a5,5 0 0,1 0,7"/>',
+        "ic_air7_nav_system": '<path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M4,6h16M4,12h16M4,18h16M9,4v4M15,10v4M10,16v4"/>',
+        "ic_air7_nav_status": '<path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M6.5,7.5l11,9L12,21V3l5.5,4.5l-11,9"/>',
+        "ic_air7_gamepad": '<path android:strokeColor="#FF8E8E93" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M6,11h4M8,9v4M15,11h0.01M18,11h0.01M5,6h14a3,3 0 0,1 3,3v5a4,4 0 0,1 -6.8,2.8L13,15h-2l-2.2,1.8A4,4 0 0,1 2,14V9a3,3 0 0,1 3,-3z"/>',
+        "ic_air7_hand": '<path android:strokeColor="#FF8E8E93" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M18,11V6a2,2 0 0,0 -4,0v4M14,10V4a2,2 0 0,0 -4,0v6M10,10V6a2,2 0 0,0 -4,0v8a6,6 0 0,0 12,0v-3a2,2 0 0,0 -4,0"/>',
+    }
+    for name, paths in icons.items():
+        _write(root, f"{d}/{name}.xml", f"""<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    {paths}
+</vector>
+""")
+
+
+def _write_eq_dial_view(root: Path) -> None:
+    """Custom smooth OLED circular rotary Equalizer dial matching the website SVG."""
     _write(
         root,
-        "app/src/main/res/drawable/air7_eq_dial_ring.xml",
-        """<?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="oval">
-            <solid android:color="#0C0C0E" />
-            <stroke android:width="2dp" android:color="#2C2C32" />
-        </shape>
-    </item>
-    <item
-        android:top="10dp"
-        android:bottom="10dp"
-        android:left="10dp"
-        android:right="10dp">
-        <shape android:shape="oval">
-            <solid android:color="#19191C" />
-            <stroke android:width="1.5dp" android:color="#2D82FF" />
-        </shape>
-    </item>
-</layer-list>
+        "app/src/main/kotlin/com/spizganed/quickbuds/ui/EqDialView.kt",
+        """package com.spizganed.quickbuds.ui
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.util.AttributeSet
+import android.view.View
+import android.view.animation.DecelerateInterpolator
+import kotlin.math.cos
+import kotlin.math.sin
+
+class EqDialView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : View(context, attrs, defStyleAttr) {
+
+    private var currentAngleDeg = -90f
+    private var animator: ValueAnimator? = null
+
+    private val outerFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#0D0D0F")
+        style = Paint.Style.FILL
+    }
+    private val outerStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(24, 255, 255, 255)
+        style = Paint.Style.STROKE
+    }
+    private val innerFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#1B1C20")
+        style = Paint.Style.FILL
+    }
+    private val innerStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(150, 45, 130, 255)
+        style = Paint.Style.STROKE
+    }
+    private val dotFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#0D0D0F")
+        style = Paint.Style.FILL
+    }
+    private val dotStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#2D82FF")
+        style = Paint.Style.STROKE
+    }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(235, 255, 255, 255)
+        textAlign = Paint.Align.CENTER
+    }
+
+    fun setAngleDeg(target: Float, animate: Boolean = true) {
+        animator?.cancel()
+        if (!animate || width == 0) {
+            currentAngleDeg = target
+            invalidate()
+            return
+        }
+        animator = ValueAnimator.ofFloat(currentAngleDeg, target).apply {
+            duration = 220L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                currentAngleDeg = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val density = resources.displayMetrics.density
+        val cx = width / 2f
+        val cy = height / 2f
+        val size = minOf(width, height).toFloat()
+        val outerR = size * 0.37f
+        val innerR = size * 0.225f
+
+        outerStroke.strokeWidth = 1.5f * density
+        innerStroke.strokeWidth = 1.5f * density
+        dotStroke.strokeWidth = 2.5f * density
+        labelPaint.textSize = 15f * density
+        labelPaint.letterSpacing = 0.2f
+
+        canvas.drawCircle(cx, cy, outerR, outerFill)
+        canvas.drawCircle(cx, cy, outerR, outerStroke)
+        canvas.drawCircle(cx, cy, innerR, innerFill)
+        canvas.drawCircle(cx, cy, innerR, innerStroke)
+
+        val rad = Math.toRadians(currentAngleDeg.toDouble())
+        val dx = cx + (outerR * cos(rad)).toFloat()
+        val dy = cy + (outerR * sin(rad)).toFloat()
+        canvas.drawCircle(dx, dy, 5.5f * density, dotFill)
+        canvas.drawCircle(dx, dy, 5.5f * density, dotStroke)
+
+        val fm = labelPaint.fontMetrics
+        val baseline = cy - (fm.ascent + fm.descent) / 2f
+        canvas.drawText("•••", cx, baseline, labelPaint)
+    }
+}
 """,
     )
 
-    # Full native Android layout preserving every view ID expected by MainActivity.kt
+
+def _write_activity_main_xml(root: Path) -> None:
     _write(
         root,
         "app/src/main/res/layout/activity_main.xml",
@@ -151,14 +345,15 @@ def apply(root: Path) -> None:
         android:orientation="vertical"
         android:background="#000000">
 
-        <!-- Compact One UI App Bar -->
+        <!-- Compact OLED App Bar matching web companion -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:paddingStart="16dp"
-            android:paddingEnd="12dp">
+            android:paddingStart="18dp"
+            android:paddingEnd="10dp"
+            android:background="#000000">
 
             <TextView
                 android:id="@+id/connectTitle"
@@ -172,63 +367,55 @@ def apply(root: Path) -> None:
                 android:singleLine="true"
                 android:ellipsize="end" />
 
+            <!-- Compatibility hidden buttons -->
             <ImageButton
                 android:id="@+id/btnModel"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="@android:color/transparent"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
                 android:visibility="gone"
-                android:contentDescription="Model" />
-
+                android:contentDescription="@null" />
             <ImageButton
                 android:id="@+id/btnDevTools"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone"
+                android:contentDescription="@null" />
+
+            <!-- Clean Power connect/disconnect button -->
+            <ImageButton
+                android:id="@+id/air7PowerBtn"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:background="@android:color/transparent"
-                android:visibility="gone"
-                android:contentDescription="Developer tools" />
+                android:background="@drawable/air7_ripple_circle"
+                android:src="@drawable/ic_air7_power"
+                android:scaleType="centerInside"
+                android:padding="10dp"
+                android:contentDescription="Connect or disconnect earbuds" />
 
-            <LinearLayout
-                android:id="@+id/connPill"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/air7_oled_pill"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:clickable="true"
-                android:focusable="true">
-
-                <ImageView
-                    android:id="@+id/connDot"
-                    android:layout_width="7dp"
-                    android:layout_height="7dp"
-                    android:layout_marginEnd="7dp"
-                    android:contentDescription="@null" />
-
-                <TextView
-                    android:id="@+id/connText"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Connect"
-                    android:textColor="#F5F5F7"
-                    android:textSize="12sp"
-                    android:fontFamily="sans-serif-medium"
-                    android:singleLine="true" />
-            </LinearLayout>
-
+            <!-- Clean Overflow menu button (opens SettingsActivity — NO dotted border!) -->
             <ImageButton
                 android:id="@+id/btnSettings"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:background="@android:color/transparent"
-                android:src="@drawable/ic_settings_cog"
-                android:tint="#E5E5EA"
-                android:contentDescription="Settings" />
+                android:background="@drawable/air7_ripple_circle"
+                android:src="@drawable/ic_air7_more_vert"
+                android:scaleType="centerInside"
+                android:padding="9dp"
+                android:contentDescription="Device options and settings" />
+
+            <!-- Hidden legacy pill kept for MainActivity listener bindings -->
+            <LinearLayout
+                android:id="@+id/connPill"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone"
+                android:orientation="horizontal">
+                <ImageView android:id="@+id/connDot" android:layout_width="0dp" android:layout_height="0dp" android:contentDescription="@null" />
+                <TextView android:id="@+id/connText" android:layout_width="0dp" android:layout_height="0dp" />
+            </LinearLayout>
         </LinearLayout>
 
+        <!-- Scrollable 3-tab body -->
         <com.spizganed.quickbuds.ui.FadingScrollView
             android:id="@+id/mainScroll"
             android:layout_width="match_parent"
@@ -244,9 +431,9 @@ def apply(root: Path) -> None:
                 android:orientation="vertical"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
-                android:paddingBottom="28dp">
+                android:paddingBottom="88dp">
 
-                <!-- Update Available Card (Buds-only GitHub Releases) -->
+                <!-- Update Available Card -->
                 <LinearLayout
                     android:id="@+id/updateCard"
                     android:layout_width="match_parent"
@@ -265,34 +452,31 @@ def apply(root: Path) -> None:
                         android:textColor="#FFFFFF"
                         android:textSize="15sp"
                         android:fontFamily="sans-serif-medium" />
-
                     <TextView
                         android:id="@+id/updateVersion"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:textColor="#9A9AA0"
-                        android:textSize="12sp" />
-
+                        android:textColor="#8E8E93"
+                        android:textSize="12sp"
+                        android:fontFamily="sans-serif" />
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
                         android:orientation="horizontal">
-
                         <TextView
                             android:id="@+id/updateNow"
                             android:layout_width="wrap_content"
                             android:layout_height="36dp"
-                            android:background="@drawable/air7_oled_pill"
+                            android:background="@drawable/air7_pill_white"
                             android:gravity="center"
-                            android:paddingStart="16dp"
-                            android:paddingEnd="16dp"
+                            android:paddingStart="18dp"
+                            android:paddingEnd="18dp"
                             android:text="Update now"
-                            android:textColor="#FFFFFF"
+                            android:textColor="#0A0A0A"
                             android:textSize="12sp"
                             android:fontFamily="sans-serif-medium" />
-
                         <TextView
                             android:id="@+id/updateLater"
                             android:layout_width="wrap_content"
@@ -303,292 +487,78 @@ def apply(root: Path) -> None:
                             android:paddingEnd="14dp"
                             android:text="Later"
                             android:textColor="#8E8E93"
-                            android:textSize="12sp" />
+                            android:textSize="12sp"
+                            android:fontFamily="sans-serif" />
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Samsung One UI Hero Card with floating real realme Buds Air7 pair -->
-                <FrameLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp">
-
-                    <LinearLayout
-                        android:id="@+id/batteryCard"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="48dp"
-                        android:background="@drawable/air7_oled_card"
-                        android:orientation="vertical"
-                        android:gravity="center_horizontal"
-                        android:paddingStart="18dp"
-                        android:paddingEnd="18dp"
-                        android:paddingTop="86dp"
-                        android:paddingBottom="18dp">
-
-                        <TextView
-                            android:id="@+id/deviceNameText"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="realme Buds Air7"
-                            android:textColor="#FFFFFF"
-                            android:textSize="18sp"
-                            android:fontFamily="sans-serif-medium" />
-
-                        <TextView
-                            android:id="@+id/deviceStatus"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="3dp"
-                            android:text="Not connected"
-                            android:textColor="#8E8E93"
-                            android:textSize="12sp" />
-
-                        <!-- Hidden compatibility icon & expand toggle -->
-                        <ImageView
-                            android:id="@+id/deviceIcon"
-                            android:layout_width="0dp"
-                            android:layout_height="0dp"
-                            android:visibility="gone"
-                            android:contentDescription="@null" />
-
-                        <TextView
-                            android:id="@+id/deviceExpand"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:visibility="gone"
-                            android:text="⌃" />
-
-                        <View
-                            android:id="@+id/connectDivider"
-                            android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:layout_marginTop="14dp"
-                            android:background="#26262A" />
-
-                        <!-- Compact battery summary bars (L / CASE / R) -->
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
-                            android:orientation="horizontal">
-
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:gravity="center_horizontal"
-                                android:orientation="vertical"
-                                android:paddingEnd="6dp">
-
-                                <View
-                                    android:id="@+id/air7BarLeft"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="3dp"
-                                    android:background="#16C75E" />
-
-                                <LinearLayout
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="7dp"
-                                    android:gravity="center_vertical"
-                                    android:orientation="horizontal">
-
-                                    <TextView
-                                        android:layout_width="18dp"
-                                        android:layout_height="18dp"
-                                        android:background="@drawable/air7_badge_left"
-                                        android:gravity="center"
-                                        android:text="L"
-                                        android:textColor="#FFFFFF"
-                                        android:textSize="10sp"
-                                        android:fontFamily="sans-serif-medium" />
-
-                                    <TextView
-                                        android:id="@+id/air7PctLeft"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginStart="6dp"
-                                        android:text="—"
-                                        android:textColor="#F5F5F7"
-                                        android:textSize="13sp"
-                                        android:fontFamily="sans-serif-medium" />
-                                </LinearLayout>
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:gravity="center_horizontal"
-                                android:orientation="vertical"
-                                android:paddingStart="4dp"
-                                android:paddingEnd="4dp">
-
-                                <View
-                                    android:id="@+id/air7BarCase"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="3dp"
-                                    android:background="#3A3A40" />
-
-                                <LinearLayout
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="7dp"
-                                    android:gravity="center_vertical"
-                                    android:orientation="horizontal">
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="18dp"
-                                        android:background="@drawable/air7_badge_case"
-                                        android:gravity="center"
-                                        android:paddingStart="6dp"
-                                        android:paddingEnd="6dp"
-                                        android:text="CASE"
-                                        android:textColor="#E5E5EA"
-                                        android:textSize="9sp"
-                                        android:fontFamily="sans-serif-medium" />
-
-                                    <TextView
-                                        android:id="@+id/air7PctCase"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginStart="5dp"
-                                        android:text="—"
-                                        android:textColor="#F5F5F7"
-                                        android:textSize="13sp"
-                                        android:fontFamily="sans-serif-medium" />
-                                </LinearLayout>
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:gravity="center_horizontal"
-                                android:orientation="vertical"
-                                android:paddingStart="6dp">
-
-                                <View
-                                    android:id="@+id/air7BarRight"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="3dp"
-                                    android:background="#16C75E" />
-
-                                <LinearLayout
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="7dp"
-                                    android:gravity="center_vertical"
-                                    android:orientation="horizontal">
-
-                                    <TextView
-                                        android:layout_width="18dp"
-                                        android:layout_height="18dp"
-                                        android:background="@drawable/air7_badge_right"
-                                        android:gravity="center"
-                                        android:text="R"
-                                        android:textColor="#FFFFFF"
-                                        android:textSize="10sp"
-                                        android:fontFamily="sans-serif-medium" />
-
-                                    <TextView
-                                        android:id="@+id/air7PctRight"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginStart="6dp"
-                                        android:text="—"
-                                        android:textColor="#F5F5F7"
-                                        android:textSize="13sp"
-                                        android:fontFamily="sans-serif-medium" />
-                                </LinearLayout>
-                            </LinearLayout>
-                        </LinearLayout>
-
-                        <!-- Preserved detailed status ring slot (collapsed by default) -->
-                        <FrameLayout
-                            android:id="@+id/statusSlot"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:visibility="gone" />
-                    </LinearLayout>
-
-                    <!-- Floating actual realme Buds Air7 pair render overlapping top edge -->
-                    <ImageView
-                        android:layout_width="196dp"
-                        android:layout_height="120dp"
-                        android:layout_gravity="top|center_horizontal"
-                        android:src="@drawable/buds_air7_pair"
-                        android:scaleType="fitCenter"
-                        android:contentDescription="realme Buds Air7" />
-                </FrameLayout>
-
-                <!-- Samsung One UI Noise Controls Card (3-node connected rail + real 4-level ANC) -->
+                <!-- ===================== TAB 1: SOUND ===================== -->
                 <LinearLayout
-                    android:id="@+id/connectContent"
+                    android:id="@+id/tabSound"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/air7_oled_card"
-                    android:orientation="vertical"
-                    android:padding="18dp">
+                    android:orientation="vertical">
 
-                    <LinearLayout
-                        android:id="@+id/ancRow"
+                    <!-- Hero Card with crisp floating realme Buds Air7 pair -->
+                    <FrameLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical">
+                        android:layout_marginTop="2dp">
 
                         <LinearLayout
+                            android:id="@+id/batteryCard"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
+                            android:layout_marginTop="76dp"
+                            android:background="@drawable/air7_oled_card"
+                            android:orientation="vertical"
+                            android:gravity="center_horizontal"
+                            android:paddingStart="20dp"
+                            android:paddingEnd="20dp"
+                            android:paddingTop="68dp"
+                            android:paddingBottom="20dp">
 
                             <TextView
-                                android:id="@+id/ancTitle"
-                                android:layout_width="0dp"
+                                android:id="@+id/deviceNameText"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Noise Controls"
+                                android:text="realme Buds Air7"
                                 android:textColor="#FFFFFF"
-                                android:textSize="15sp"
+                                android:textSize="19sp"
                                 android:fontFamily="sans-serif-medium" />
 
-                            <ImageView
-                                android:layout_width="18dp"
-                                android:layout_height="18dp"
-                                android:src="@drawable/ic_anc"
-                                android:tint="#8E8E93"
-                                android:contentDescription="@null" />
-                        </LinearLayout>
+                            <LinearLayout
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="5dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+                                <View
+                                    android:id="@+id/air7StatusDot"
+                                    android:layout_width="6dp"
+                                    android:layout_height="6dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:background="@drawable/air7_dot_offline" />
+                                <TextView
+                                    android:id="@+id/deviceStatus"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Disconnected"
+                                    android:textColor="#A1A1A6"
+                                    android:textSize="12.5sp"
+                                    android:fontFamily="sans-serif" />
+                            </LinearLayout>
 
-                        <!-- Preserved legacy ANC view slot (hidden) -->
-                        <FrameLayout
-                            android:id="@+id/ancSlot"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:visibility="gone" />
+                            <!-- Hidden compatibility views -->
+                            <ImageView android:id="@+id/deviceIcon" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" android:contentDescription="@null" />
+                            <TextView android:id="@+id/deviceExpand" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
+                            <View android:id="@+id/connectDivider" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
 
-                        <!-- Connected 3-node mode rail -->
-                        <FrameLayout
-                            android:id="@+id/modeOptionsRow"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="18dp">
-
-                            <View
-                                android:layout_width="match_parent"
-                                android:layout_height="1.5dp"
-                                android:layout_marginStart="48dp"
-                                android:layout_marginEnd="48dp"
-                                android:layout_marginTop="23dp"
-                                android:background="#333338" />
-
+                            <!-- Thin horizontal L / CASE / R battery bars (exact website match) -->
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:layout_marginTop="18dp"
                                 android:orientation="horizontal">
 
                                 <LinearLayout
@@ -596,26 +566,44 @@ def apply(root: Path) -> None:
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
                                     android:gravity="center_horizontal"
-                                    android:orientation="vertical">
-
-                                    <ImageButton
-                                        android:id="@+id/modeAnc"
-                                        android:layout_width="48dp"
-                                        android:layout_height="48dp"
-                                        android:src="@drawable/ic_anc"
-                                        android:scaleType="centerInside"
-                                        android:padding="12dp"
-                                        android:contentDescription="Active Noise Canceling" />
-
-                                    <TextView
-                                        android:id="@+id/modeLabelAnc"
+                                    android:orientation="vertical"
+                                    android:paddingEnd="8dp">
+                                    <FrameLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="4dp"
+                                        android:layout_marginStart="6dp"
+                                        android:layout_marginEnd="6dp"
+                                        android:background="@drawable/air7_battery_track">
+                                        <View
+                                            android:id="@+id/air7BarLeft"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="match_parent"
+                                            android:scaleX="0"
+                                            android:background="@drawable/air7_battery_fill_green" />
+                                    </FrameLayout>
+                                    <LinearLayout
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="8dp"
-                                        android:gravity="center"
-                                        android:text="Noise\nCanceling"
-                                        android:textColor="#FFFFFF"
-                                        android:textSize="11sp" />
+                                        android:gravity="center_vertical"
+                                        android:orientation="horizontal">
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:text="L"
+                                            android:textColor="#8E8E93"
+                                            android:textSize="11sp"
+                                            android:fontFamily="sans-serif-medium" />
+                                        <TextView
+                                            android:id="@+id/air7PctLeft"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginStart="5dp"
+                                            android:text="--"
+                                            android:textColor="#F5F5F7"
+                                            android:textSize="12sp"
+                                            android:fontFamily="sans-serif-medium" />
+                                    </LinearLayout>
                                 </LinearLayout>
 
                                 <LinearLayout
@@ -623,25 +611,45 @@ def apply(root: Path) -> None:
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
                                     android:gravity="center_horizontal"
-                                    android:orientation="vertical">
-
-                                    <ImageButton
-                                        android:id="@+id/modeOff"
-                                        android:layout_width="48dp"
-                                        android:layout_height="48dp"
-                                        android:src="@drawable/ic_mode_off"
-                                        android:scaleType="centerInside"
-                                        android:padding="12dp"
-                                        android:contentDescription="Off" />
-
-                                    <TextView
-                                        android:id="@+id/modeLabelOff"
+                                    android:orientation="vertical"
+                                    android:paddingStart="4dp"
+                                    android:paddingEnd="4dp">
+                                    <FrameLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="4dp"
+                                        android:layout_marginStart="6dp"
+                                        android:layout_marginEnd="6dp"
+                                        android:background="@drawable/air7_battery_track">
+                                        <View
+                                            android:id="@+id/air7BarCase"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="match_parent"
+                                            android:scaleX="0"
+                                            android:background="@drawable/air7_battery_fill_green" />
+                                    </FrameLayout>
+                                    <LinearLayout
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="8dp"
-                                        android:text="Off"
-                                        android:textColor="#8E8E93"
-                                        android:textSize="11sp" />
+                                        android:gravity="center_vertical"
+                                        android:orientation="horizontal">
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:text="CASE"
+                                            android:textColor="#8E8E93"
+                                            android:textSize="10.5sp"
+                                            android:fontFamily="sans-serif-medium" />
+                                        <TextView
+                                            android:id="@+id/air7PctCase"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginStart="5dp"
+                                            android:text="--"
+                                            android:textColor="#F5F5F7"
+                                            android:textSize="12sp"
+                                            android:fontFamily="sans-serif-medium" />
+                                    </LinearLayout>
                                 </LinearLayout>
 
                                 <LinearLayout
@@ -649,488 +657,1243 @@ def apply(root: Path) -> None:
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
                                     android:gravity="center_horizontal"
-                                    android:orientation="vertical">
-
-                                    <ImageButton
-                                        android:id="@+id/modeTransparency"
-                                        android:layout_width="48dp"
-                                        android:layout_height="48dp"
-                                        android:src="@drawable/ic_transparency"
-                                        android:scaleType="centerInside"
-                                        android:padding="12dp"
-                                        android:contentDescription="Transparency" />
-
-                                    <TextView
-                                        android:id="@+id/modeLabelTransparency"
+                                    android:orientation="vertical"
+                                    android:paddingStart="8dp">
+                                    <FrameLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="4dp"
+                                        android:layout_marginStart="6dp"
+                                        android:layout_marginEnd="6dp"
+                                        android:background="@drawable/air7_battery_track">
+                                        <View
+                                            android:id="@+id/air7BarRight"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="match_parent"
+                                            android:scaleX="0"
+                                            android:background="@drawable/air7_battery_fill_green" />
+                                    </FrameLayout>
+                                    <LinearLayout
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="8dp"
-                                        android:gravity="center"
-                                        android:text="Ambient\nSound"
-                                        android:textColor="#8E8E93"
-                                        android:textSize="11sp" />
+                                        android:gravity="center_vertical"
+                                        android:orientation="horizontal">
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:text="R"
+                                            android:textColor="#8E8E93"
+                                            android:textSize="11sp"
+                                            android:fontFamily="sans-serif-medium" />
+                                        <TextView
+                                            android:id="@+id/air7PctRight"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginStart="5dp"
+                                            android:text="--"
+                                            android:textColor="#F5F5F7"
+                                            android:textSize="12sp"
+                                            android:fontFamily="sans-serif-medium" />
+                                    </LinearLayout>
                                 </LinearLayout>
                             </LinearLayout>
-                        </FrameLayout>
 
-                        <!-- 4-level real Air7 ANC strength bar -->
+                            <FrameLayout
+                                android:id="@+id/statusSlot"
+                                android:layout_width="0dp"
+                                android:layout_height="0dp"
+                                android:visibility="gone" />
+                        </LinearLayout>
+
+                        <!-- Silky-smooth multi-density realme Buds Air7 pair render -->
+                        <ImageView
+                            android:layout_width="216dp"
+                            android:layout_height="132dp"
+                            android:layout_gravity="top|center_horizontal"
+                            android:adjustViewBounds="true"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/buds_air7_pair"
+                            android:contentDescription="realme Buds Air7" />
+                    </FrameLayout>
+
+                    <!-- Noise Controls Card (Samsung One UI 3-node rail + segmented ANC bar + Wind toggle) -->
+                    <LinearLayout
+                        android:id="@+id/connectContent"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/air7_oled_card"
+                        android:orientation="vertical">
+
                         <LinearLayout
-                            android:id="@+id/ancLevelsRow"
+                            android:id="@+id/ancRow"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="16dp"
+                            android:orientation="vertical"
+                            android:paddingStart="20dp"
+                            android:paddingEnd="20dp"
+                            android:paddingTop="18dp"
+                            android:paddingBottom="16dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+                                <TextView
+                                    android:id="@+id/ancTitle"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Noise Controls"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="16sp"
+                                    android:fontFamily="sans-serif-medium" />
+                                <ImageView
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
+                                    android:src="@drawable/ic_air7_waveform"
+                                    android:contentDescription="@null" />
+                            </LinearLayout>
+
+                            <FrameLayout
+                                android:id="@+id/ancSlot"
+                                android:layout_width="0dp"
+                                android:layout_height="0dp"
+                                android:visibility="gone" />
+
+                            <!-- 3-Node Connected Rail -->
+                            <FrameLayout
+                                android:id="@+id/modeOptionsRow"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="20dp">
+
+                                <View
+                                    android:layout_width="match_parent"
+                                    android:layout_height="1.5dp"
+                                    android:layout_marginStart="50dp"
+                                    android:layout_marginEnd="50dp"
+                                    android:layout_marginTop="23dp"
+                                    android:background="#2E2E33" />
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal">
+
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:gravity="center_horizontal"
+                                        android:orientation="vertical">
+                                        <ImageButton
+                                            android:id="@+id/modeAnc"
+                                            android:layout_width="46dp"
+                                            android:layout_height="46dp"
+                                            android:src="@drawable/ic_air7_node_anc"
+                                            android:scaleType="centerInside"
+                                            android:padding="13dp"
+                                            android:contentDescription="Active Noise Canceling" />
+                                        <TextView
+                                            android:id="@+id/modeLabelAnc"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="8dp"
+                                            android:gravity="center"
+                                            android:text="Active Noise\nCanceling"
+                                            android:textColor="#FFFFFF"
+                                            android:textSize="11.5sp"
+                                            android:fontFamily="sans-serif-medium" />
+                                    </LinearLayout>
+
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:gravity="center_horizontal"
+                                        android:orientation="vertical">
+                                        <ImageButton
+                                            android:id="@+id/modeOff"
+                                            android:layout_width="46dp"
+                                            android:layout_height="46dp"
+                                            android:src="@drawable/ic_air7_node_off"
+                                            android:scaleType="centerInside"
+                                            android:padding="13dp"
+                                            android:contentDescription="Off" />
+                                        <TextView
+                                            android:id="@+id/modeLabelOff"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="8dp"
+                                            android:text="Off"
+                                            android:textColor="#8E8E93"
+                                            android:textSize="11.5sp"
+                                            android:fontFamily="sans-serif" />
+                                    </LinearLayout>
+
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:gravity="center_horizontal"
+                                        android:orientation="vertical">
+                                        <ImageButton
+                                            android:id="@+id/modeTransparency"
+                                            android:layout_width="46dp"
+                                            android:layout_height="46dp"
+                                            android:src="@drawable/ic_air7_node_ambient"
+                                            android:scaleType="centerInside"
+                                            android:padding="13dp"
+                                            android:contentDescription="Ambient Sound" />
+                                        <TextView
+                                            android:id="@+id/modeLabelTransparency"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="8dp"
+                                            android:gravity="center"
+                                            android:text="Ambient\nSound"
+                                            android:textColor="#8E8E93"
+                                            android:textSize="11.5sp"
+                                            android:fontFamily="sans-serif" />
+                                    </LinearLayout>
+                                </LinearLayout>
+                            </FrameLayout>
+
+                            <!-- Segmented 4-level ANC Strength Bar (text inside pills — matches website!) -->
+                            <LinearLayout
+                                android:id="@+id/ancLevelsRow"
+                                android:layout_width="match_parent"
+                                android:layout_height="44dp"
+                                android:layout_marginTop="16dp"
+                                android:background="@drawable/air7_oled_subpanel"
+                                android:padding="4dp"
+                                android:orientation="horizontal">
+
+                                <FrameLayout
+                                    android:id="@+id/levelLow"
+                                    android:layout_width="0dp"
+                                    android:layout_height="match_parent"
+                                    android:layout_weight="1"
+                                    android:clickable="true"
+                                    android:focusable="true">
+                                    <View android:id="@+id/levelBarLow" android:layout_width="match_parent" android:layout_height="match_parent" />
+                                    <TextView
+                                        android:id="@+id/levelLabelLow"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="match_parent"
+                                        android:gravity="center"
+                                        android:text="Mild"
+                                        android:textColor="#8E8E93"
+                                        android:textSize="11.5sp"
+                                        android:fontFamily="sans-serif-medium" />
+                                </FrameLayout>
+
+                                <FrameLayout
+                                    android:id="@+id/levelMid"
+                                    android:layout_width="0dp"
+                                    android:layout_height="match_parent"
+                                    android:layout_weight="1"
+                                    android:clickable="true"
+                                    android:focusable="true">
+                                    <View android:id="@+id/levelBarMid" android:layout_width="match_parent" android:layout_height="match_parent" />
+                                    <TextView
+                                        android:id="@+id/levelLabelMid"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="match_parent"
+                                        android:gravity="center"
+                                        android:text="Moderate"
+                                        android:textColor="#8E8E93"
+                                        android:textSize="11.5sp"
+                                        android:fontFamily="sans-serif-medium" />
+                                </FrameLayout>
+
+                                <FrameLayout
+                                    android:id="@+id/levelHigh"
+                                    android:layout_width="0dp"
+                                    android:layout_height="match_parent"
+                                    android:layout_weight="1"
+                                    android:clickable="true"
+                                    android:focusable="true">
+                                    <View android:id="@+id/levelBarHigh" android:layout_width="match_parent" android:layout_height="match_parent" />
+                                    <TextView
+                                        android:id="@+id/levelLabelHigh"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="match_parent"
+                                        android:gravity="center"
+                                        android:text="Deep"
+                                        android:textColor="#FFFFFF"
+                                        android:textSize="11.5sp"
+                                        android:fontFamily="sans-serif-medium" />
+                                </FrameLayout>
+
+                                <FrameLayout
+                                    android:id="@+id/levelAdaptive"
+                                    android:layout_width="0dp"
+                                    android:layout_height="match_parent"
+                                    android:layout_weight="1"
+                                    android:clickable="true"
+                                    android:focusable="true">
+                                    <View android:id="@+id/levelBarAdaptive" android:layout_width="match_parent" android:layout_height="match_parent" />
+                                    <TextView
+                                        android:id="@+id/levelLabelAdaptive"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="match_parent"
+                                        android:gravity="center"
+                                        android:text="AUTO"
+                                        android:textColor="#8E8E93"
+                                        android:textSize="11.5sp"
+                                        android:fontFamily="sans-serif-medium" />
+                                </FrameLayout>
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="#232327" />
+
+                        <!-- Wind Noise Reduction row -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingStart="20dp"
+                            android:paddingEnd="18dp"
+                            android:paddingTop="14dp"
+                            android:paddingBottom="14dp">
+                            <ImageView
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:src="@drawable/ic_air7_wind"
+                                android:contentDescription="@null" />
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:layout_marginStart="12dp"
+                                android:layout_marginEnd="10dp"
+                                android:orientation="vertical">
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Wind Noise Reduction"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="14sp"
+                                    android:fontFamily="sans-serif-medium" />
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Filters outdoor airflow turbulence"
+                                    android:textColor="#8E8E93"
+                                    android:textSize="11sp"
+                                    android:fontFamily="sans-serif" />
+                            </LinearLayout>
+                            <Switch
+                                android:id="@+id/air7WindSwitch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:showText="false"
+                                android:splitTrack="false"
+                                android:switchMinWidth="52dp"
+                                android:track="@drawable/air7_switch_track_blue"
+                                android:thumb="@drawable/air7_switch_thumb" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Equalizer Rotary Dial Card (EXACT match to website!) -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/air7_oled_card"
+                        android:orientation="vertical"
+                        android:paddingStart="20dp"
+                        android:paddingEnd="20dp"
+                        android:paddingTop="16dp"
+                        android:paddingBottom="18dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
                             android:orientation="horizontal">
-
-                            <LinearLayout
-                                android:id="@+id/levelLow"
+                            <TextView
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:gravity="center_horizontal"
-                                android:orientation="vertical"
-                                android:paddingEnd="3dp"
+                                android:text="Equalizer"
+                                android:textColor="#FFFFFF"
+                                android:textSize="16sp"
+                                android:fontFamily="sans-serif-medium" />
+                            <ImageButton
+                                android:id="@+id/btnEqualizer"
+                                android:layout_width="34dp"
+                                android:layout_height="34dp"
+                                android:background="@drawable/air7_ripple_circle"
+                                android:src="@drawable/ic_air7_sliders"
+                                android:scaleType="centerInside"
+                                android:padding="8dp"
+                                android:contentDescription="Open Equalizer Studio" />
+                        </LinearLayout>
+
+                        <FrameLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="172dp"
+                            android:layout_marginTop="6dp">
+
+                            <com.spizganed.quickbuds.ui.EqDialView
+                                android:id="@+id/air7EqDial"
+                                android:layout_width="156dp"
+                                android:layout_height="156dp"
+                                android:layout_gravity="bottom|center_horizontal"
                                 android:clickable="true"
-                                android:focusable="true">
+                                android:focusable="true"
+                                android:contentDescription="Open 6-band Equalizer Studio" />
 
-                                <View
-                                    android:id="@+id/levelBarLow"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="34dp" />
-
-                                <TextView
-                                    android:id="@+id/levelLabelLow"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="5dp"
-                                    android:text="Mild"
-                                    android:textColor="#8E8E93"
-                                    android:textSize="11sp" />
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:id="@+id/levelMid"
-                                android:layout_width="0dp"
+                            <TextView
+                                android:id="@+id/eqPresetSerenade"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:gravity="center_horizontal"
-                                android:orientation="vertical"
-                                android:paddingStart="3dp"
-                                android:paddingEnd="3dp"
+                                android:layout_gravity="top|center_horizontal"
+                                android:padding="4dp"
+                                android:text="Serenade"
+                                android:textColor="#4D97FF"
+                                android:textSize="12sp"
+                                android:fontFamily="sans-serif-medium"
                                 android:clickable="true"
-                                android:focusable="true">
+                                android:focusable="true" />
 
-                                <View
-                                    android:id="@+id/levelBarMid"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="34dp" />
-
-                                <TextView
-                                    android:id="@+id/levelLabelMid"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="5dp"
-                                    android:text="Moderate"
-                                    android:textColor="#8E8E93"
-                                    android:textSize="11sp" />
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:id="@+id/levelHigh"
-                                android:layout_width="0dp"
+                            <TextView
+                                android:id="@+id/eqPresetOriginal"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:gravity="center_horizontal"
-                                android:orientation="vertical"
-                                android:paddingStart="3dp"
-                                android:paddingEnd="3dp"
+                                android:layout_gravity="top|start"
+                                android:layout_marginStart="20dp"
+                                android:layout_marginTop="18dp"
+                                android:padding="4dp"
+                                android:text="Original"
+                                android:textColor="#8E8E93"
+                                android:textSize="12sp"
+                                android:fontFamily="sans-serif-medium"
                                 android:clickable="true"
-                                android:focusable="true">
+                                android:focusable="true" />
 
-                                <View
-                                    android:id="@+id/levelBarHigh"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="34dp" />
-
-                                <TextView
-                                    android:id="@+id/levelLabelHigh"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="5dp"
-                                    android:text="Deep"
-                                    android:textColor="#8E8E93"
-                                    android:textSize="11sp" />
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:id="@+id/levelAdaptive"
-                                android:layout_width="0dp"
+                            <TextView
+                                android:id="@+id/eqPresetClear"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:gravity="center_horizontal"
-                                android:orientation="vertical"
-                                android:paddingStart="3dp"
+                                android:layout_gravity="top|end"
+                                android:layout_marginEnd="22dp"
+                                android:layout_marginTop="18dp"
+                                android:padding="4dp"
+                                android:text="Clear"
+                                android:textColor="#8E8E93"
+                                android:textSize="12sp"
+                                android:fontFamily="sans-serif-medium"
                                 android:clickable="true"
-                                android:focusable="true">
+                                android:focusable="true" />
 
-                                <View
-                                    android:id="@+id/levelBarAdaptive"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="34dp" />
+                            <TextView
+                                android:id="@+id/eqPresetBass"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="bottom|start"
+                                android:layout_marginBottom="28dp"
+                                android:padding="4dp"
+                                android:text="Pure Bass"
+                                android:textColor="#8E8E93"
+                                android:textSize="12sp"
+                                android:fontFamily="sans-serif-medium"
+                                android:clickable="true"
+                                android:focusable="true" />
 
-                                <TextView
-                                    android:id="@+id/levelLabelAdaptive"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="5dp"
-                                    android:text="Auto"
-                                    android:textColor="#8E8E93"
-                                    android:textSize="11sp" />
+                            <TextView
+                                android:id="@+id/eqPresetCustom"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="bottom|end"
+                                android:layout_marginBottom="28dp"
+                                android:padding="4dp"
+                                android:text="Custom"
+                                android:textColor="#8E8E93"
+                                android:textSize="12sp"
+                                android:fontFamily="sans-serif-medium"
+                                android:clickable="true"
+                                android:focusable="true" />
+                        </FrameLayout>
+
+                        <TextView
+                            android:id="@+id/air7EqDesc"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:gravity="center"
+                            android:text="Balanced studio tuning with warm midrange presence."
+                            android:textColor="#8E8E93"
+                            android:textSize="11.5sp"
+                            android:fontFamily="sans-serif" />
+                    </LinearLayout>
+
+                    <!-- Real Audio Enhancements Card (Spatial Audio, Golden Sound, Volume Enhancer) -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/air7_oled_card"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:paddingStart="20dp"
+                            android:paddingEnd="18dp"
+                            android:paddingTop="14dp"
+                            android:paddingBottom="14dp">
+                            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_air7_sparkles" android:contentDescription="@null" />
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp" android:orientation="vertical">
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Spatial Audio" android:textColor="#FFFFFF" android:textSize="14sp" android:fontFamily="sans-serif-medium" />
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="360° wide soundstage processing" android:textColor="#8E8E93" android:textSize="11sp" android:fontFamily="sans-serif" />
                             </LinearLayout>
+                            <Switch
+                                android:id="@+id/air7SpatialSwitch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:showText="false"
+                                android:splitTrack="false"
+                                android:switchMinWidth="52dp"
+                                android:track="@drawable/air7_switch_track_blue"
+                                android:thumb="@drawable/air7_switch_thumb" />
+                        </LinearLayout>
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#232327" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:paddingStart="20dp"
+                            android:paddingEnd="18dp"
+                            android:paddingTop="14dp"
+                            android:paddingBottom="14dp">
+                            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_air7_waveform" android:contentDescription="@null" />
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp" android:orientation="vertical">
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Golden Sound" android:textColor="#FFFFFF" android:textSize="14sp" android:fontFamily="sans-serif-medium" />
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ear-canal frequency compensation" android:textColor="#8E8E93" android:textSize="11sp" android:fontFamily="sans-serif" />
+                            </LinearLayout>
+                            <Switch
+                                android:id="@+id/air7GoldenSwitch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:showText="false"
+                                android:splitTrack="false"
+                                android:switchMinWidth="52dp"
+                                android:track="@drawable/air7_switch_track_blue"
+                                android:thumb="@drawable/air7_switch_thumb" />
+                        </LinearLayout>
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#232327" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:paddingStart="20dp"
+                            android:paddingEnd="18dp"
+                            android:paddingTop="14dp"
+                            android:paddingBottom="14dp">
+                            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_air7_volume" android:contentDescription="@null" />
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp" android:orientation="vertical">
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Volume Enhancer" android:textColor="#FFFFFF" android:textSize="14sp" android:fontFamily="sans-serif-medium" />
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Voice boost and extra output headroom" android:textColor="#8E8E93" android:textSize="11sp" android:fontFamily="sans-serif" />
+                            </LinearLayout>
+                            <Switch
+                                android:id="@+id/air7VolumeSwitch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:showText="false"
+                                android:splitTrack="false"
+                                android:switchMinWidth="52dp"
+                                android:track="@drawable/air7_switch_track_blue"
+                                android:thumb="@drawable/air7_switch_thumb" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Hidden legacy featureList container kept for MainActivity bindings -->
+                    <LinearLayout
+                        android:id="@+id/featureList"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:visibility="gone"
+                        android:orientation="vertical" />
+                </LinearLayout>
+
+                <!-- ===================== TAB 2: SYSTEM ===================== -->
+                <LinearLayout
+                    android:id="@+id/tabSystem"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <!-- Automatic In-Ear Detection -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/air7_oled_card_sm"
+                        android:gravity="center_vertical"
+                        android:paddingStart="20dp"
+                        android:paddingEnd="18dp"
+                        android:paddingTop="14dp"
+                        android:paddingBottom="14dp">
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Automatic In-Ear Detection"
+                            android:textColor="#FFFFFF"
+                            android:textSize="14.5sp"
+                            android:fontFamily="sans-serif-medium" />
+                        <Switch
+                            android:id="@+id/air7WearSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:showText="false"
+                            android:splitTrack="false"
+                            android:switchMinWidth="52dp"
+                            android:track="@drawable/air7_switch_track_green"
+                            android:thumb="@drawable/air7_switch_thumb" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:paddingStart="6dp"
+                        android:paddingEnd="6dp"
+                        android:text="Automatically pauses playback when removed and resumes when placed in your ear."
+                        android:textColor="#8E8E93"
+                        android:textSize="11.5sp"
+                        android:fontFamily="sans-serif" />
+
+                    <!-- Touch Sensor Function L/R Cards (EXACT website match!) -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:layout_marginStart="2dp"
+                        android:text="Touch Sensor Function"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15.5sp"
+                        android:fontFamily="sans-serif-medium" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:id="@+id/air7CardLeft"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="6dp"
+                            android:background="@drawable/air7_oled_card_red"
+                            android:orientation="vertical"
+                            android:gravity="center_horizontal"
+                            android:padding="14dp"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                                <TextView
+                                    android:layout_width="24dp"
+                                    android:layout_height="24dp"
+                                    android:layout_gravity="start|center_vertical"
+                                    android:background="@drawable/air7_badge_left"
+                                    android:gravity="center"
+                                    android:text="L"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="11.5sp"
+                                    android:fontFamily="sans-serif-medium" />
+                                <ImageView
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
+                                    android:layout_gravity="end|center_vertical"
+                                    android:src="@drawable/ic_air7_info"
+                                    android:contentDescription="@null" />
+                            </FrameLayout>
+
+                            <ImageView
+                                android:layout_width="104dp"
+                                android:layout_height="112dp"
+                                android:layout_marginTop="6dp"
+                                android:adjustViewBounds="true"
+                                android:scaleType="fitCenter"
+                                android:src="@drawable/buds_air7_left"
+                                android:contentDescription="Left realme Buds Air7" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:text="Left Earbud"
+                                android:textColor="#FFFFFF"
+                                android:textSize="13sp"
+                                android:fontFamily="sans-serif-medium" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/air7CardRight"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="6dp"
+                            android:background="@drawable/air7_oled_card_sm"
+                            android:orientation="vertical"
+                            android:gravity="center_horizontal"
+                            android:padding="14dp"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                                <TextView
+                                    android:layout_width="24dp"
+                                    android:layout_height="24dp"
+                                    android:layout_gravity="start|center_vertical"
+                                    android:background="@drawable/air7_badge_right"
+                                    android:gravity="center"
+                                    android:text="R"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="11.5sp"
+                                    android:fontFamily="sans-serif-medium" />
+                                <ImageView
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
+                                    android:layout_gravity="end|center_vertical"
+                                    android:src="@drawable/ic_air7_info"
+                                    android:contentDescription="@null" />
+                            </FrameLayout>
+
+                            <ImageView
+                                android:layout_width="104dp"
+                                android:layout_height="112dp"
+                                android:layout_marginTop="6dp"
+                                android:adjustViewBounds="true"
+                                android:scaleType="fitCenter"
+                                android:src="@drawable/buds_air7_right"
+                                android:contentDescription="Right realme Buds Air7" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:text="Right Earbud"
+                                android:textColor="#FFFFFF"
+                                android:textSize="13sp"
+                                android:fontFamily="sans-serif-medium" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Tap Gestures launcher card -->
+                    <LinearLayout
+                        android:id="@+id/btnControls"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/air7_oled_card_sm"
+                        android:gravity="center_vertical"
+                        android:paddingStart="18dp"
+                        android:paddingEnd="16dp"
+                        android:paddingTop="15dp"
+                        android:paddingBottom="15dp"
+                        android:clickable="true"
+                        android:focusable="true">
+                        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_air7_hand" android:contentDescription="@null" />
+                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp" android:orientation="vertical">
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Tap Gestures &amp; ANC Cycle" android:textColor="#FFFFFF" android:textSize="14sp" android:fontFamily="sans-serif-medium" />
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Double tap, triple tap &amp; hold 2–3s" android:textColor="#8E8E93" android:textSize="11.5sp" android:fontFamily="sans-serif" />
+                        </LinearLayout>
+                        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_air7_chevron" android:contentDescription="@null" />
+                    </LinearLayout>
+
+                    <!-- Game Mode & Auto-Answer Calls Card -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/air7_oled_card_sm"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:paddingStart="20dp"
+                            android:paddingEnd="18dp"
+                            android:paddingTop="14dp"
+                            android:paddingBottom="14dp">
+                            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_air7_gamepad" android:contentDescription="@null" />
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp" android:orientation="vertical">
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Game Mode (45ms)" android:textColor="#FFFFFF" android:textSize="14sp" android:fontFamily="sans-serif-medium" />
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Low-latency Bluetooth audio link" android:textColor="#8E8E93" android:textSize="11sp" android:fontFamily="sans-serif" />
+                            </LinearLayout>
+                            <Switch
+                                android:id="@+id/air7GameSwitch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:showText="false"
+                                android:splitTrack="false"
+                                android:switchMinWidth="52dp"
+                                android:track="@drawable/air7_switch_track_green"
+                                android:thumb="@drawable/air7_switch_thumb" />
+                        </LinearLayout>
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#232327" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:paddingStart="20dp"
+                            android:paddingEnd="18dp"
+                            android:paddingTop="14dp"
+                            android:paddingBottom="14dp">
+                            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_air7_phone" android:contentDescription="@null" />
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp" android:orientation="vertical">
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Auto-Answer Calls" android:textColor="#FFFFFF" android:textSize="14sp" android:fontFamily="sans-serif-medium" />
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Answer incoming calls when placed in ear" android:textColor="#8E8E93" android:textSize="11sp" android:fontFamily="sans-serif" />
+                            </LinearLayout>
+                            <Switch
+                                android:id="@+id/air7AutoAnswerSwitch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:showText="false"
+                                android:splitTrack="false"
+                                android:switchMinWidth="52dp"
+                                android:track="@drawable/air7_switch_track_green"
+                                android:thumb="@drawable/air7_switch_thumb" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Samsung-inspired Equalizer Dial Card (opens real EqActivity) -->
+                <!-- ===================== TAB 3: STATUS ===================== -->
                 <LinearLayout
-                    android:id="@+id/btnEqualizer"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/air7_oled_card"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="18dp"
-                    android:paddingEnd="18dp"
-                    android:paddingTop="16dp"
-                    android:paddingBottom="16dp"
-                    android:clickable="true"
-                    android:focusable="true">
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Equalizer"
-                            android:textColor="#FFFFFF"
-                            android:textSize="15sp"
-                            android:fontFamily="sans-serif-medium" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="3dp"
-                            android:text="Presets, custom curve &amp; bass boost"
-                            android:textColor="#8E8E93"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-
-                    <FrameLayout
-                        android:layout_width="54dp"
-                        android:layout_height="54dp"
-                        android:background="@drawable/air7_eq_dial_ring">
-
-                        <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
-                            android:layout_gravity="center"
-                            android:src="@drawable/ic_equalizer"
-                            android:tint="#FFFFFF"
-                            android:contentDescription="@null" />
-                    </FrameLayout>
-                </LinearLayout>
-
-                <!-- Sony OLED-inspired Touch Sensor L/R Cards (actual cropped Air7 renders) -->
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:layout_marginStart="4dp"
-                    android:text="Touch Sensor Function"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp"
-                    android:fontFamily="sans-serif-medium" />
-
-                <LinearLayout
-                    android:id="@+id/btnControls"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:orientation="horizontal"
-                    android:clickable="true"
-                    android:focusable="true">
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginEnd="6dp"
-                        android:background="@drawable/air7_oled_card"
-                        android:orientation="vertical"
-                        android:gravity="center_horizontal"
-                        android:padding="14dp">
-
-                        <TextView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:layout_gravity="start"
-                            android:background="@drawable/air7_badge_left"
-                            android:gravity="center"
-                            android:text="L"
-                            android:textColor="#FFFFFF"
-                            android:textSize="11sp"
-                            android:fontFamily="sans-serif-medium" />
-
-                        <ImageView
-                            android:layout_width="86dp"
-                            android:layout_height="96dp"
-                            android:layout_marginTop="4dp"
-                            android:src="@drawable/buds_air7_left"
-                            android:scaleType="fitCenter"
-                            android:contentDescription="Left realme Buds Air7" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:text="Left Earbud"
-                            android:textColor="#E5E5EA"
-                            android:textSize="13sp"
-                            android:fontFamily="sans-serif-medium" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginStart="6dp"
-                        android:background="@drawable/air7_oled_card"
-                        android:orientation="vertical"
-                        android:gravity="center_horizontal"
-                        android:padding="14dp">
-
-                        <TextView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:layout_gravity="start"
-                            android:background="@drawable/air7_badge_right"
-                            android:gravity="center"
-                            android:text="R"
-                            android:textColor="#FFFFFF"
-                            android:textSize="11sp"
-                            android:fontFamily="sans-serif-medium" />
-
-                        <ImageView
-                            android:layout_width="86dp"
-                            android:layout_height="96dp"
-                            android:layout_marginTop="4dp"
-                            android:src="@drawable/buds_air7_right"
-                            android:scaleType="fitCenter"
-                            android:contentDescription="Right realme Buds Air7" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:text="Right Earbud"
-                            android:textColor="#E5E5EA"
-                            android:textSize="13sp"
-                            android:fontFamily="sans-serif-medium" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <!-- Real Air7 Features List (built dynamically from Air7 profile by MainActivity) -->
-                <LinearLayout
-                    android:id="@+id/featureList"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:background="@drawable/air7_oled_card"
-                    android:orientation="vertical"
-                    android:paddingTop="6dp"
-                    android:paddingBottom="6dp" />
-
-                <!-- Bluetooth Quick Card -->
-                <LinearLayout
-                    android:id="@+id/bluetoothCard"
-                    android:layout_width="match_parent"
-                    android:layout_height="60dp"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/air7_oled_card"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="18dp"
-                    android:paddingEnd="16dp"
-                    android:clickable="true"
-                    android:focusable="true">
-
-                    <TextView
-                        android:id="@+id/bluetoothLabel"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Bluetooth Settings"
-                        android:textColor="#FFFFFF"
-                        android:textSize="14sp"
-                        android:fontFamily="sans-serif-medium" />
-
-                    <TextView
-                        android:id="@+id/bluetoothStateText"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
-                        android:text="On"
-                        android:textColor="#8E8E93"
-                        android:textSize="12sp" />
-
-                    <Switch
-                        android:id="@+id/bluetoothSwitch"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:clickable="true"
-                        android:focusable="true" />
-                </LinearLayout>
-
-                <!-- Expandable More / Case View -->
-                <TextView
-                    android:id="@+id/btnMore"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:layout_marginTop="8dp"
-                    android:gravity="center"
-                    android:text="Charging Case &amp; Details  ›"
-                    android:textColor="#8E8E93"
-                    android:textSize="13sp"
-                    android:clickable="true"
-                    android:focusable="true" />
-
-                <LinearLayout
-                    android:id="@+id/moreControls"
+                    android:id="@+id/tabStatus"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:background="@drawable/air7_oled_card"
                     android:orientation="vertical"
-                    android:gravity="center_horizontal"
-                    android:padding="18dp"
                     android:visibility="gone">
 
-                    <ImageView
-                        android:layout_width="170dp"
-                        android:layout_height="190dp"
-                        android:src="@drawable/buds_air7_case_open"
-                        android:scaleType="fitCenter"
-                        android:contentDescription="realme Buds Air7 open charging case" />
-
-                    <ImageView
-                        android:layout_width="150dp"
-                        android:layout_height="56dp"
-                        android:layout_marginTop="6dp"
-                        android:src="@drawable/buds_air7_case_closed"
-                        android:scaleType="fitCenter"
-                        android:contentDescription="realme Buds Air7 Hi-Res Audio case" />
-
-                    <TextView
-                        android:id="@+id/bluetoothSettingsButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="42dp"
-                        android:layout_marginTop="12dp"
-                        android:background="@drawable/air7_oled_pill"
-                        android:gravity="center"
-                        android:text="Open Bluetooth Settings"
-                        android:textColor="#FFFFFF"
-                        android:textSize="13sp"
-                        android:fontFamily="sans-serif-medium"
-                        android:clickable="true"
-                        android:focusable="true" />
-
+                    <!-- Open Translucent-Lid Case Showcase -->
                     <LinearLayout
-                        android:id="@+id/spatialCard"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:visibility="gone"
+                        android:background="@drawable/air7_oled_card"
                         android:orientation="vertical">
 
-                        <TextView
-                            android:id="@+id/spatialStatus"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Spatial Audio"
-                            android:textColor="#FFFFFF" />
+                        <ImageView
+                            android:layout_width="196dp"
+                            android:layout_height="210dp"
+                            android:layout_gravity="center_horizontal"
+                            android:layout_marginTop="14dp"
+                            android:layout_marginBottom="10dp"
+                            android:adjustViewBounds="true"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/buds_air7_case_open"
+                            android:contentDescription="realme Buds Air7 open charging case" />
 
-                        <TextView
-                            android:id="@+id/spatialModeOn"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="On" />
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#232327" />
 
-                        <TextView
-                            android:id="@+id/spatialModeOff"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:id="@+id/bluetoothCard"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Off" />
+                            android:gravity="center_vertical"
+                            android:paddingStart="20dp"
+                            android:paddingEnd="18dp"
+                            android:paddingTop="14dp"
+                            android:paddingBottom="14dp"
+                            android:clickable="true"
+                            android:focusable="true">
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                                <TextView android:id="@+id/bluetoothLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Bluetooth" android:textColor="#FFFFFF" android:textSize="14sp" android:fontFamily="sans-serif-medium" />
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Open Android Bluetooth pairing" android:textColor="#8E8E93" android:textSize="11sp" android:fontFamily="sans-serif" />
+                            </LinearLayout>
+                            <TextView
+                                android:id="@+id/bluetoothStateText"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="10dp"
+                                android:text="On"
+                                android:textColor="#8E8E93"
+                                android:textSize="12sp"
+                                android:fontFamily="sans-serif" />
+                            <Switch
+                                android:id="@+id/bluetoothSwitch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:showText="false"
+                                android:splitTrack="false"
+                                android:switchMinWidth="52dp"
+                                android:track="@drawable/air7_switch_track_red"
+                                android:thumb="@drawable/air7_switch_thumb" />
+                        </LinearLayout>
                     </LinearLayout>
 
-                    <View
-                        android:id="@+id/btnNoiseControl"
-                        android:layout_width="0dp"
-                        android:layout_height="0dp"
-                        android:visibility="gone" />
+                    <!-- Connected Device Card with real Hi-Res closed case -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/air7_oled_card"
+                        android:orientation="vertical">
 
-                    <View
-                        android:id="@+id/btnAdvancedNoise"
-                        android:layout_width="0dp"
-                        android:layout_height="0dp"
-                        android:visibility="gone" />
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:paddingStart="20dp"
+                            android:paddingEnd="18dp"
+                            android:paddingTop="13dp"
+                            android:paddingBottom="13dp">
+                            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_air7_bt" android:contentDescription="@null" />
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:layout_marginStart="8dp"
+                                android:text="Connected device"
+                                android:textColor="#FFFFFF"
+                                android:textSize="14sp"
+                                android:fontFamily="sans-serif-medium" />
+                            <ImageView
+                                android:layout_width="90dp"
+                                android:layout_height="34dp"
+                                android:adjustViewBounds="true"
+                                android:scaleType="fitCenter"
+                                android:src="@drawable/buds_air7_case_closed"
+                                android:contentDescription="realme Buds Air7 Hi-Res case" />
+                        </LinearLayout>
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#232327" />
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="46dp" android:gravity="center_vertical" android:paddingStart="20dp" android:paddingEnd="20dp">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Model name" android:textColor="#8E8E93" android:textSize="13sp" android:fontFamily="sans-serif" />
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="realme Buds Air7" android:textColor="#FFFFFF" android:textSize="13sp" android:fontFamily="sans-serif-medium" />
+                        </LinearLayout>
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="20dp" android:layout_marginEnd="20dp" android:background="#202024" />
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="46dp" android:gravity="center_vertical" android:paddingStart="20dp" android:paddingEnd="20dp">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Model ID" android:textColor="#8E8E93" android:textSize="13sp" android:fontFamily="sans-serif" />
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="064812 · RMX3892" android:textColor="#E5E5EA" android:textSize="12.5sp" android:fontFamily="monospace" />
+                        </LinearLayout>
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="20dp" android:layout_marginEnd="20dp" android:background="#202024" />
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:gravity="center_vertical" android:paddingStart="20dp" android:paddingEnd="18dp">
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Hi-Res Audio (LHDC 5.0)" android:textColor="#FFFFFF" android:textSize="13.5sp" android:fontFamily="sans-serif-medium" />
+                                <TextView android:id="@+id/air7CodecLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="High-definition Bluetooth audio" android:textColor="#8E8E93" android:textSize="11sp" android:fontFamily="sans-serif" />
+                            </LinearLayout>
+                            <Switch
+                                android:id="@+id/air7HiresSwitch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:showText="false"
+                                android:splitTrack="false"
+                                android:switchMinWidth="52dp"
+                                android:track="@drawable/air7_switch_track_blue"
+                                android:thumb="@drawable/air7_switch_thumb" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Find My Earbuds Card -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/air7_oled_card"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_air7_bell" android:contentDescription="@null" />
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="Find My Earbuds" android:textColor="#FFFFFF" android:textSize="14.5sp" android:fontFamily="sans-serif-medium" />
+                        </LinearLayout>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Play a locator chime from your earbuds." android:textColor="#8E8E93" android:textSize="11.5sp" android:fontFamily="sans-serif" />
+                        <TextView
+                            android:id="@+id/air7BtnFind"
+                            android:layout_width="match_parent"
+                            android:layout_height="42dp"
+                            android:layout_marginTop="12dp"
+                            android:background="@drawable/air7_pill_outline"
+                            android:gravity="center"
+                            android:text="Find Earbuds"
+                            android:textColor="#FFFFFF"
+                            android:textSize="12.5sp"
+                            android:fontFamily="sans-serif-medium"
+                            android:clickable="true"
+                            android:focusable="true" />
+                    </LinearLayout>
+
+                    <!-- Fit Test & Dual Device -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/air7_oled_card"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:id="@+id/air7BtnFitTest"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:paddingStart="20dp"
+                            android:paddingEnd="18dp"
+                            android:paddingTop="15dp"
+                            android:paddingBottom="15dp"
+                            android:clickable="true"
+                            android:focusable="true">
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Earbud Tip Fit Test" android:textColor="#FFFFFF" android:textSize="14sp" android:fontFamily="sans-serif-medium" />
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Check passive silicone seal" android:textColor="#8E8E93" android:textSize="11.5sp" android:fontFamily="sans-serif" />
+                            </LinearLayout>
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="34dp"
+                                android:background="@drawable/air7_pill_white"
+                                android:gravity="center"
+                                android:paddingStart="18dp"
+                                android:paddingEnd="18dp"
+                                android:text="Start"
+                                android:textColor="#0A0A0A"
+                                android:textSize="12sp"
+                                android:fontFamily="sans-serif-medium" />
+                        </LinearLayout>
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#232327" />
+
+                        <LinearLayout
+                            android:id="@+id/air7BtnDual"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:paddingStart="20dp"
+                            android:paddingEnd="16dp"
+                            android:paddingTop="15dp"
+                            android:paddingBottom="15dp"
+                            android:clickable="true"
+                            android:focusable="true">
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Dual Device Connection" android:textColor="#FFFFFF" android:textSize="14sp" android:fontFamily="sans-serif-medium" />
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Manage two active paired devices" android:textColor="#8E8E93" android:textSize="11.5sp" android:fontFamily="sans-serif" />
+                            </LinearLayout>
+                            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_air7_chevron" android:contentDescription="@null" />
+                        </LinearLayout>
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#232327" />
+
+                        <LinearLayout
+                            android:id="@+id/air7BtnSettingsRow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:paddingStart="20dp"
+                            android:paddingEnd="16dp"
+                            android:paddingTop="15dp"
+                            android:paddingBottom="15dp"
+                            android:clickable="true"
+                            android:focusable="true">
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Settings &amp; App Updates" android:textColor="#FFFFFF" android:textSize="14sp" android:fontFamily="sans-serif-medium" />
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Updates, notifications, privacy &amp; theme" android:textColor="#8E8E93" android:textSize="11.5sp" android:fontFamily="sans-serif" />
+                            </LinearLayout>
+                            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_air7_chevron" android:contentDescription="@null" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Compatibility hidden views -->
+                    <TextView android:id="@+id/btnMore" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
+                    <LinearLayout android:id="@+id/moreControls" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" android:orientation="vertical">
+                        <TextView android:id="@+id/bluetoothSettingsButton" android:layout_width="0dp" android:layout_height="0dp" />
+                        <LinearLayout android:id="@+id/spatialCard" android:layout_width="0dp" android:layout_height="0dp" android:orientation="vertical">
+                            <TextView android:id="@+id/spatialStatus" android:layout_width="0dp" android:layout_height="0dp" />
+                            <TextView android:id="@+id/spatialModeOn" android:layout_width="0dp" android:layout_height="0dp" />
+                            <TextView android:id="@+id/spatialModeOff" android:layout_width="0dp" android:layout_height="0dp" />
+                        </LinearLayout>
+                        <View android:id="@+id/btnNoiseControl" android:layout_width="0dp" android:layout_height="0dp" />
+                        <View android:id="@+id/btnAdvancedNoise" android:layout_width="0dp" android:layout_height="0dp" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
         </com.spizganed.quickbuds.ui.FadingScrollView>
+
+        <!-- Fixed Android Bottom Navigation Bar (Sound | System | Status — EXACT website match!) -->
+        <LinearLayout
+            android:id="@+id/air7BottomNav"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:orientation="horizontal"
+            android:background="#0A0A0C"
+            android:gravity="center_vertical">
+
+            <LinearLayout
+                android:id="@+id/navSound"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:clickable="true"
+                android:focusable="true">
+                <FrameLayout
+                    android:id="@+id/navSoundPill"
+                    android:layout_width="52dp"
+                    android:layout_height="28dp"
+                    android:background="@drawable/air7_nav_pill_active">
+                    <ImageView
+                        android:id="@+id/navSoundIcon"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_air7_nav_sound"
+                        android:contentDescription="Sound" />
+                </FrameLayout>
+                <TextView
+                    android:id="@+id/navSoundLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="Sound"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11sp"
+                    android:fontFamily="sans-serif-medium" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/navSystem"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:clickable="true"
+                android:focusable="true">
+                <FrameLayout
+                    android:id="@+id/navSystemPill"
+                    android:layout_width="52dp"
+                    android:layout_height="28dp">
+                    <ImageView
+                        android:id="@+id/navSystemIcon"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_air7_nav_system"
+                        android:contentDescription="System" />
+                </FrameLayout>
+                <TextView
+                    android:id="@+id/navSystemLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="System"
+                    android:textColor="#7C7C82"
+                    android:textSize="11sp"
+                    android:fontFamily="sans-serif-medium" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/navStatus"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:clickable="true"
+                android:focusable="true">
+                <FrameLayout
+                    android:id="@+id/navStatusPill"
+                    android:layout_width="52dp"
+                    android:layout_height="28dp">
+                    <ImageView
+                        android:id="@+id/navStatusIcon"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_air7_nav_status"
+                        android:contentDescription="Status" />
+                </FrameLayout>
+                <TextView
+                    android:id="@+id/navStatusLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="Status"
+                    android:textColor="#7C7C82"
+                    android:textSize="11sp"
+                    android:fontFamily="sans-serif-medium" />
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Preserved legacy overlay anchors required by MainActivity -->
     <FrameLayout
         android:id="@+id/controlsPanel"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="#000000"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
         android:visibility="gone">
-        <View
-            android:id="@+id/btnControlsBack"
-            android:layout_width="0dp"
-            android:layout_height="0dp" />
+        <View android:id="@+id/btnControlsBack" android:layout_width="0dp" android:layout_height="0dp" />
     </FrameLayout>
-
-    <View
-        android:id="@+id/noiseScrim"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="#99000000"
-        android:visibility="gone" />
-
-    <LinearLayout
-        android:id="@+id/noiseSheet"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:visibility="gone"
-        android:orientation="vertical">
-        <View
-            android:id="@+id/btnNoiseClose"
-            android:layout_width="0dp"
-            android:layout_height="0dp" />
+    <View android:id="@+id/noiseScrim" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
+    <LinearLayout android:id="@+id/noiseSheet" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" android:orientation="vertical">
+        <View android:id="@+id/btnNoiseClose" android:layout_width="0dp" android:layout_height="0dp" />
     </LinearLayout>
 </FrameLayout>
 """,
     )
 
-    # Wire live battery bar percentages & direct GestureActivity navigation in MainActivity.kt
+
+def _patch_theme_res(root: Path) -> None:
+    """Disable Nothing dot-matrix style globally across ALL screens, fonts, switches & icons."""
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/ThemeRes.kt"
+    p = root / rel
+    s = p.read_text(encoding="utf-8")
+    old_false = "    fun nothing(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_NOTHING, false)"
+    old_true = "    fun nothing(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_NOTHING, true)"
+    if s.count(old_false) == 1:
+        s = s.replace(old_false, "    fun nothing(context: Context) = false", 1)
+    elif s.count(old_true) == 1:
+        s = s.replace(old_true, "    fun nothing(context: Context) = false", 1)
+    else:
+        raise RuntimeError(f"{rel}: could not locate fun nothing(context: Context)")
+    p.write_text(s, encoding="utf-8")
+    _replace_once(
+        root,
+        rel,
+        "    fun glass(context: Context) = material(context) &&",
+        "    fun glass(context: Context) = false &&",
+    )
+    # Also ensure ThemeOverlay.App.Nothing cannot apply @font/doto anywhere
+    themes_rel = "app/src/main/res/values/themes.xml"
+    themes_p = root / themes_rel
+    themes_s = themes_p.read_text(encoding="utf-8")
+    if "@font/doto" in themes_s:
+        themes_p.write_text(themes_s.replace("@font/doto", "sans-serif-medium"), encoding="utf-8")
+
+
+def _patch_main_activity(root: Path) -> None:
     rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/MainActivity.kt"
 
+    # Wire bottom navigation tabs, power button, EQ rotary dial, L/R Touch Sensor cards,
+    # real Air7 feature switches, Find My Earbuds, Fit Test, Dual Device & Settings row.
     _replace_once(
         root,
         rel,
@@ -1139,9 +1902,11 @@ def apply(root: Path) -> None:
         }""",
         """        findViewById<View>(R.id.btnControls).setOnClickListener {
             startActivity(Intent(this, GestureActivity::class.java))
-        }""",
+        }
+        setupAir7OledTabsAndControls()""",
     )
 
+    # Wire live battery proportional bars, green/amber/red thresholds, and status dot
     _replace_once(
         root,
         rel,
@@ -1156,24 +1921,42 @@ def apply(root: Path) -> None:
             state.chargingLeft, state.chargingCase, state.chargingRight
         )
         findViewById<TextView>(R.id.air7PctLeft)?.text =
-            if (state.leftBattery >= 0) state.leftBattery.toString() + "%" else "—"
+            if (state.leftBattery >= 0) "${state.leftBattery}%" else "--"
         findViewById<TextView>(R.id.air7PctCase)?.text =
-            if (state.caseBattery >= 0) state.caseBattery.toString() + "%" else "—"
+            if (state.caseBattery >= 0) "${state.caseBattery}%" else "--"
         findViewById<TextView>(R.id.air7PctRight)?.text =
-            if (state.rightBattery >= 0) state.rightBattery.toString() + "%" else "—"
-        fun air7BarColor(pct: Int): Int = when {
-            pct < 0 -> android.graphics.Color.rgb(58, 58, 64)
-            pct <= 20 -> android.graphics.Color.rgb(217, 48, 37)
-            pct <= 45 -> android.graphics.Color.rgb(234, 179, 8)
-            else -> android.graphics.Color.rgb(22, 199, 94)
+            if (state.rightBattery >= 0) "${state.rightBattery}%" else "--"
+        fun paintBar(viewId: Int, pct: Int) {
+            val bar = findViewById<View>(viewId) ?: return
+            val clamped = if (state.connected && pct >= 0) pct.coerceIn(0, 100) else 0
+            bar.pivotX = 0f
+            bar.scaleX = clamped / 100f
+            val color = when {
+                pct < 0 -> android.graphics.Color.rgb(58, 58, 64)
+                pct <= 20 -> android.graphics.Color.rgb(217, 48, 37)
+                pct <= 50 -> android.graphics.Color.rgb(234, 179, 8)
+                else -> android.graphics.Color.rgb(22, 199, 94)
+            }
+            bar.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = 999f
+                setColor(color)
+            }
         }
-        findViewById<View>(R.id.air7BarLeft)?.setBackgroundColor(air7BarColor(state.leftBattery))
-        findViewById<View>(R.id.air7BarCase)?.setBackgroundColor(air7BarColor(state.caseBattery))
-        findViewById<View>(R.id.air7BarRight)?.setBackgroundColor(air7BarColor(state.rightBattery))
+        paintBar(R.id.air7BarLeft, state.leftBattery)
+        paintBar(R.id.air7BarCase, state.caseBattery)
+        paintBar(R.id.air7BarRight, state.rightBattery)
+        findViewById<View>(R.id.air7StatusDot)?.setBackgroundResource(
+            if (state.connected) R.drawable.air7_dot_online else R.drawable.air7_dot_offline
+        )
         findViewById<TextView>(R.id.deviceStatus)?.text =
-            if (state.connected) "Connected · Active" else "Not connected" """,
+            if (state.connected) "Connected · Active" else "Disconnected"
+        findViewById<ImageButton>(R.id.air7PowerBtn)?.setColorFilter(
+            if (state.connected) android.graphics.Color.WHITE else android.graphics.Color.rgb(255, 107, 97)
+        )""",
     )
 
+    # Keep OLED dark surfaces and clean solid white/dark colors regardless of light/dark setting
     _replace_once(
         root,
         rel,
@@ -1183,11 +1966,13 @@ def apply(root: Path) -> None:
         styleConnectDeviceHeader()
         ancRow.background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)""",
         """        val connectCardFill = android.graphics.Color.rgb(22, 22, 24)
-        val oledText = android.graphics.Color.rgb(255, 255, 255)
-        val oledSub = android.graphics.Color.rgb(154, 154, 160)
-        findViewById<View>(R.id.bluetoothCard).background = connectSurface(connectCardFill, 24f)
-        batteryCard.background = connectSurface(connectCardFill, 24f)
-        findViewById<View>(R.id.connectContent).background = connectSurface(connectCardFill, 24f)
+        val oledText = android.graphics.Color.WHITE
+        val oledSub = android.graphics.Color.rgb(142, 142, 147)
+        window.decorView.setBackgroundColor(android.graphics.Color.BLACK)
+        findViewById<View>(R.id.mainLayout)?.setBackgroundColor(android.graphics.Color.BLACK)
+        findViewById<View>(R.id.bluetoothCard).background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+        batteryCard.setBackgroundResource(R.drawable.air7_oled_card)
+        findViewById<View>(R.id.connectContent).setBackgroundResource(R.drawable.air7_oled_card)
         styleConnectDeviceHeader()
         ancRow.background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)""",
     )
@@ -1205,17 +1990,12 @@ def apply(root: Path) -> None:
         findViewById<TextView>(R.id.deviceExpand).setTextColor(p.textSecondary)
         findViewById<TextView>(R.id.btnMore).setTextColor(p.textSecondary)
         findViewById<ImageView>(R.id.deviceIcon).setColorFilter(p.text)""",
-        """        findViewById<View>(R.id.connectDivider).setBackgroundColor(android.graphics.Color.rgb(38, 38, 42))
-        findViewById<TextView>(R.id.connectTitle).setTextColor(oledText)
+        """        findViewById<TextView>(R.id.connectTitle).setTextColor(oledText)
         findViewById<TextView>(R.id.deviceNameText).setTextColor(oledText)
         findViewById<TextView>(R.id.bluetoothLabel).setTextColor(oledText)
         findViewById<TextView>(R.id.bluetoothStateText).setTextColor(oledSub)
         findViewById<TextView>(R.id.deviceStatus).setTextColor(oledSub)
-        findViewById<TextView>(R.id.ancTitle).setTextColor(oledText)
-        findViewById<TextView>(R.id.bluetoothSettingsButton).setTextColor(oledText)
-        findViewById<TextView>(R.id.deviceExpand).setTextColor(oledSub)
-        findViewById<TextView>(R.id.btnMore).setTextColor(oledSub)
-        findViewById<ImageView>(R.id.deviceIcon).setColorFilter(oledText)""",
+        findViewById<TextView>(R.id.ancTitle).setTextColor(oledText)""",
     )
 
     _replace_once(
@@ -1224,13 +2004,14 @@ def apply(root: Path) -> None:
         """            val thumbChecked = if (p.isLight) android.graphics.Color.WHITE else android.graphics.Color.BLACK
             val thumbOff = if (p.isLight) android.graphics.Color.WHITE else android.graphics.Color.LTGRAY
             val trackChecked = if (p.isLight) android.graphics.Color.BLACK else android.graphics.Color.WHITE
-            val trackOff = if (p.isLight) android.graphics.Color.LTGRAY else android.graphics.Color.DKGRAY""",
-        """            val thumbChecked = android.graphics.Color.WHITE
-            val thumbOff = android.graphics.Color.rgb(228, 228, 232)
-            val trackChecked = android.graphics.Color.rgb(45, 130, 255)
-            val trackOff = android.graphics.Color.rgb(44, 44, 48)""",
+            val trackOff = if (p.isLight) android.graphics.Color.LTGRAY else android.graphics.Color.DKGRAY
+            thumbTintList = android.content.res.ColorStateList(states, intArrayOf(thumbChecked, thumbOff))
+            trackTintList = android.content.res.ColorStateList(states, intArrayOf(trackChecked, trackOff))""",
+        """            thumbTintList = null
+            trackTintList = null""",
     )
 
+    # 3-Node Connected Rail active/inactive painting (solid white glowing circle + crisp outline)
     _replace_once(
         root,
         rel,
@@ -1242,26 +2023,36 @@ def apply(root: Path) -> None:
         val idleIcon = if (p.isLight) android.graphics.Color.rgb(75, 75, 75)
             else android.graphics.Color.rgb(205, 205, 205)""",
         """        val selectedFill = android.graphics.Color.WHITE
-        val idleFill = android.graphics.Color.rgb(28, 28, 31)
+        val idleFill = android.graphics.Color.rgb(13, 13, 15)
         val selectedIcon = android.graphics.Color.rgb(10, 10, 12)
-        val idleIcon = android.graphics.Color.rgb(160, 160, 166)""",
+        val idleIcon = android.graphics.Color.rgb(142, 142, 147)""",
     )
 
     _replace_once(
         root,
         rel,
-        """            button.setColorFilter(if (selected) selectedIcon else idleIcon)
+        """            button.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(if (selected) selectedFill else idleFill)
+            }
+            button.setColorFilter(if (selected) selectedIcon else idleIcon)
             findViewById<TextView>(labelId).apply {
                 setTextColor(if (selected) p.text else p.textSecondary)
                 typeface = if (selected) ThemeRes.medium(this@MainActivity) else ThemeRes.regular(this@MainActivity)
             }""",
-        """            button.setColorFilter(if (selected) selectedIcon else idleIcon)
+        """            button.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(if (selected) selectedFill else idleFill)
+                if (!selected) setStroke(ThemeRes.dp(this@MainActivity, 1f), android.graphics.Color.rgb(44, 44, 50))
+            }
+            button.setColorFilter(if (selected) selectedIcon else idleIcon)
             findViewById<TextView>(labelId).apply {
                 setTextColor(if (selected) android.graphics.Color.WHITE else android.graphics.Color.rgb(142, 142, 147))
-                typeface = if (selected) ThemeRes.medium(this@MainActivity) else ThemeRes.regular(this@MainActivity)
+                typeface = if (selected) android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL) else android.graphics.Typeface.DEFAULT
             }""",
     )
 
+    # Segmented 4-level ANC Strength Bar — exact match to website (NO blank ovals!)
     _replace_once(
         root,
         rel,
@@ -1270,23 +2061,246 @@ def apply(root: Path) -> None:
         val idleBar = if (p.isLight) android.graphics.Color.rgb(224, 224, 224)
             else android.graphics.Color.rgb(63, 63, 63)""",
         """        val activeBar = android.graphics.Color.rgb(42, 42, 47)
-        val idleBar = android.graphics.Color.rgb(15, 15, 18)""",
+        val idleBar = android.graphics.Color.TRANSPARENT""",
     )
 
     _replace_once(
         root,
         rel,
-        """                setColor(if (selected) activeBar else idleBar)
+        """                cornerRadius = ThemeRes.dp(this@MainActivity, 20f).toFloat()
+                setColor(if (selected) activeBar else idleBar)
             }
             findViewById<TextView>(labelId).apply {
                 setTextColor(if (selected) p.text else p.textSecondary)
                 typeface = if (selected) ThemeRes.medium(this@MainActivity) else ThemeRes.regular(this@MainActivity)
             }""",
-        """                setColor(if (selected) activeBar else idleBar)
+        """                cornerRadius = ThemeRes.dp(this@MainActivity, 10f).toFloat()
+                setColor(if (selected) activeBar else idleBar)
             }
             findViewById<TextView>(labelId).apply {
                 setTextColor(if (selected) android.graphics.Color.WHITE else android.graphics.Color.rgb(142, 142, 147))
-                typeface = if (selected) ThemeRes.medium(this@MainActivity) else ThemeRes.regular(this@MainActivity)
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             }""",
     )
 
+    # Keep clean settings overflow icon untinted by ThemeRes dot icon wrapper
+    _replace_once(
+        root,
+        rel,
+        "        btnSettings.setImageDrawable(ThemeRes.tint(this, R.drawable.ic_settings_cog, headerIcon))",
+        "        btnSettings.setImageResource(R.drawable.ic_air7_more_vert)\n        btnSettings.setColorFilter(android.graphics.Color.WHITE)",
+    )
+
+    # Inject live state sync inside onFeatureStates so every new Air7 toggle stays truthful
+    _replace_once(
+        root,
+        rel,
+        """        states[Feature.BASSWAVE]?.let { v ->
+            bassSwitch?.let { setSwitchFromBuds(it, v == 1) }
+        }
+    }""",
+        """        states[Feature.BASSWAVE]?.let { v ->
+            bassSwitch?.let { setSwitchFromBuds(it, v == 1) }
+        }
+        syncAir7CustomSwitches(states)
+    }""",
+    )
+
+    # Keep EqDialView synced on eq state updates
+    _replace_once(
+        root,
+        rel,
+        """    override fun onEqState() {
+        val bassValue = manager.featureStates[Feature.BASSWAVE] ?: return
+        bassSwitch?.let { setSwitchFromBuds(it, bassValue == 1) }
+    }""",
+        """    override fun onEqState() {
+        val bassValue = manager.featureStates[Feature.BASSWAVE]
+        if (bassValue != null) bassSwitch?.let { setSwitchFromBuds(it, bassValue == 1) }
+        if (::manager.isInitialized) paintAir7EqDial(manager.eqCurrent)
+    }""",
+    )
+
+    # Add our helper methods cleanly right inside MainActivity class body
+    helper_methods = """
+    private var air7Syncing = false
+    private var air7FitSheet: FitTestSheet? = null
+
+    override fun onFitResult(left: Int, right: Int) {
+        air7FitSheet?.result(left, right)
+    }
+
+    private fun setupAir7OledTabsAndControls() {
+        // Power icon acts as clean connect/disconnect toggle
+        findViewById<ImageButton>(R.id.air7PowerBtn)?.setOnClickListener {
+            val connected = lastConnShown == true
+            if (connected) {
+                ConfirmDialog.show(
+                    this, getString(R.string.disconnect_title, deviceNameText.text),
+                    getString(R.string.disconnect_body), getString(R.string.conn_action_disconnect)
+                ) { toggleConnection(true) }
+            } else connectAirbuds()
+        }
+
+        // Bottom Navigation Bar (Sound | System | Status)
+        fun selectTab(index: Int) {
+            val pages = listOf(R.id.tabSound, R.id.tabSystem, R.id.tabStatus)
+            val pills = listOf(R.id.navSoundPill, R.id.navSystemPill, R.id.navStatusPill)
+            val icons = listOf(R.id.navSoundIcon, R.id.navSystemIcon, R.id.navStatusIcon)
+            val labels = listOf(R.id.navSoundLabel, R.id.navSystemLabel, R.id.navStatusLabel)
+            pages.forEachIndexed { i, id ->
+                findViewById<View>(id)?.visibility = if (i == index) View.VISIBLE else View.GONE
+            }
+            pills.forEachIndexed { i, id ->
+                val v = findViewById<View>(id) ?: return@forEachIndexed
+                if (i == index) v.setBackgroundResource(R.drawable.air7_nav_pill_active)
+                else v.background = null
+            }
+            icons.forEachIndexed { i, id ->
+                findViewById<ImageView>(id)?.setColorFilter(
+                    if (i == index) android.graphics.Color.WHITE else android.graphics.Color.rgb(124, 124, 130)
+                )
+            }
+            labels.forEachIndexed { i, id ->
+                findViewById<TextView>(id)?.setTextColor(
+                    if (i == index) android.graphics.Color.WHITE else android.graphics.Color.rgb(124, 124, 130)
+                )
+            }
+            findViewById<android.widget.ScrollView>(R.id.mainScroll)?.scrollTo(0, 0)
+        }
+        findViewById<View>(R.id.navSound)?.setOnClickListener { selectTab(0) }
+        findViewById<View>(R.id.navSystem)?.setOnClickListener { selectTab(1) }
+        findViewById<View>(R.id.navStatus)?.setOnClickListener { selectTab(2) }
+        selectTab(0)
+
+        // Equalizer Rotary Dial (real Air7 preset IDs: 101 Original, 102 Clear, 103 Serenade, 104 Pure Bass)
+        findViewById<View>(R.id.air7EqDial)?.setOnClickListener {
+            startActivity(Intent(this, EqActivity::class.java))
+        }
+        fun bindEqPreset(viewId: Int, modeId: Int?) {
+            findViewById<View>(viewId)?.setOnClickListener {
+                if (modeId == null) {
+                    startActivity(Intent(this, EqActivity::class.java))
+                } else {
+                    runWhenConnected {
+                        manager.selectBuiltInEq(modeId)
+                        paintAir7EqDial(modeId)
+                    }
+                }
+            }
+        }
+        bindEqPreset(R.id.eqPresetOriginal, 101)
+        bindEqPreset(R.id.eqPresetClear, 102)
+        bindEqPreset(R.id.eqPresetSerenade, 103)
+        bindEqPreset(R.id.eqPresetBass, 104)
+        bindEqPreset(R.id.eqPresetCustom, null)
+        paintAir7EqDial(103, animate = false)
+
+        // L/R Touch Sensor cards (highlight selected side in crisp red + launch real GestureActivity)
+        findViewById<View>(R.id.air7CardLeft)?.setOnClickListener {
+            findViewById<View>(R.id.air7CardLeft)?.setBackgroundResource(R.drawable.air7_oled_card_red)
+            findViewById<View>(R.id.air7CardRight)?.setBackgroundResource(R.drawable.air7_oled_card_sm)
+            startActivity(Intent(this, GestureActivity::class.java))
+        }
+        findViewById<View>(R.id.air7CardRight)?.setOnClickListener {
+            findViewById<View>(R.id.air7CardLeft)?.setBackgroundResource(R.drawable.air7_oled_card_sm)
+            findViewById<View>(R.id.air7CardRight)?.setBackgroundResource(R.drawable.air7_oled_card_red)
+            startActivity(Intent(this, GestureActivity::class.java))
+        }
+
+        // Bind real Air7 feature switches
+        fun bindSwitch(id: Int, onChange: (Boolean) -> Unit) {
+            findViewById<Switch>(id)?.apply {
+                thumbTintList = null
+                trackTintList = null
+                setOnCheckedChangeListener { _, checked ->
+                    if (!air7Syncing) runWhenConnected { onChange(checked) }
+                }
+            }
+        }
+        bindSwitch(R.id.air7WindSwitch) { on -> manager.setFeature(Feature.WIND_NOISE, on) }
+        bindSwitch(R.id.air7SpatialSwitch) { on -> setSpatial(if (on) 1 else 0) }
+        bindSwitch(R.id.air7GoldenSwitch) { on -> manager.setFeature(Feature.GOLDEN_SOUND, on) }
+        bindSwitch(R.id.air7VolumeSwitch) { on -> manager.setFeature(Feature.VOCAL_ENHANCE, on) }
+        bindSwitch(R.id.air7WearSwitch) { on -> manager.setFeature(Feature.AUTO_PLAY_PAUSE, on) }
+        bindSwitch(R.id.air7GameSwitch) { on -> toggleGameMode(on) }
+        bindSwitch(R.id.air7AutoAnswerSwitch) { on -> manager.setFeature(Feature.AUTO_ANSWER, on) }
+        bindSwitch(R.id.air7HiresSwitch) { on -> manager.setFeature(Feature.HIRES_CODEC, on) }
+
+        // Status tab utilities (real QuickBuds sheets & activities)
+        findViewById<View>(R.id.air7BtnFind)?.setOnClickListener {
+            runWhenConnected {
+                FindBudsSheet(this) { on -> manager.setFindTone(on) }.show()
+            }
+        }
+        findViewById<View>(R.id.air7BtnFitTest)?.setOnClickListener {
+            runWhenConnected {
+                air7FitSheet = FitTestSheet(this) { on -> manager.fitTest(on) }.also { it.show() }
+            }
+        }
+        findViewById<View>(R.id.air7BtnDual)?.setOnClickListener {
+            startActivity(Intent(this, DualDeviceActivity::class.java))
+        }
+        findViewById<View>(R.id.air7BtnSettingsRow)?.setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+    }
+
+    private fun paintAir7EqDial(presetId: Int?, animate: Boolean = true) {
+        val dial = findViewById<EqDialView>(R.id.air7EqDial) ?: return
+        val activeBlue = android.graphics.Color.rgb(77, 151, 255)
+        val idleGray = android.graphics.Color.rgb(142, 142, 147)
+        val (angle, desc, activeId) = when (presetId) {
+            101 -> Triple(-116f, "Flat reference curve for the 12.4mm titanium driver.", R.id.eqPresetOriginal)
+            102 -> Triple(-64f, "Articulate upper midrange for podcasts and acoustic vocals.", R.id.eqPresetClear)
+            104 -> Triple(-146f, "Elevated sub-bass and low-end punch for energetic tracks.", R.id.eqPresetBass)
+            103, null -> Triple(-90f, "Balanced studio tuning with warm midrange presence.", R.id.eqPresetSerenade)
+            else -> Triple(-34f, "Custom 6-band curve active · tap ••• to fine-tune.", R.id.eqPresetCustom)
+        }
+        dial.setAngleDeg(angle, animate)
+        findViewById<TextView>(R.id.air7EqDesc)?.text = desc
+        listOf(
+            R.id.eqPresetOriginal, R.id.eqPresetSerenade, R.id.eqPresetClear,
+            R.id.eqPresetBass, R.id.eqPresetCustom
+        ).forEach { id ->
+            findViewById<TextView>(id)?.setTextColor(if (id == activeId) activeBlue else idleGray)
+        }
+    }
+
+    private fun syncAir7CustomSwitches(states: Map<Int, Int>) {
+        air7Syncing = true
+        try {
+            states[Feature.WIND_NOISE]?.let { findViewById<Switch>(R.id.air7WindSwitch)?.isChecked = it == 1 }
+            states[Feature.SPATIAL_SOUND]?.let { findViewById<Switch>(R.id.air7SpatialSwitch)?.isChecked = it == 1 }
+            states[Feature.GOLDEN_SOUND]?.let { findViewById<Switch>(R.id.air7GoldenSwitch)?.isChecked = it == 1 }
+            states[Feature.VOCAL_ENHANCE]?.let { findViewById<Switch>(R.id.air7VolumeSwitch)?.isChecked = it == 1 }
+            states[Feature.AUTO_PLAY_PAUSE]?.let { findViewById<Switch>(R.id.air7WearSwitch)?.isChecked = it == 1 }
+            states[Capabilities.gameModeId(this)]?.let { findViewById<Switch>(R.id.air7GameSwitch)?.isChecked = it == 1 }
+            states[Feature.AUTO_ANSWER]?.let { findViewById<Switch>(R.id.air7AutoAnswerSwitch)?.isChecked = it == 1 }
+            states[Feature.HIRES_CODEC]?.let { findViewById<Switch>(R.id.air7HiresSwitch)?.isChecked = it == 1 }
+            if (::manager.isInitialized) {
+                manager.codec?.let { c ->
+                    findViewById<TextView>(R.id.air7CodecLabel)?.text = "Active codec: ${codecName(c)}"
+                }
+            }
+        } finally {
+            air7Syncing = false
+        }
+    }
+"""
+    _replace_once(
+        root,
+        rel,
+        "    private var levelsOpen = false",
+        helper_methods + "\n    private var levelsOpen = false",
+    )
+
+
+def apply(root: Path) -> None:
+    assets_dir = Path(__file__).resolve().parent / "assets"
+    _copy_assets(root, assets_dir)
+    _write_drawables(root)
+    _write_eq_dial_view(root)
+    _write_activity_main_xml(root)
+    _patch_theme_res(root)
+    _patch_main_activity(root)

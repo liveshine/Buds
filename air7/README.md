@@ -26,7 +26,7 @@ The app retains the upstream feature gates and read-back behaviour. A control is
 
 ## UI overlay (`air7/samsung_oled_ui.py`)
 
-`prune.py` applies `samsung_oled_ui.py`, bundling the real transparent-background realme Buds Air7 renders (`air7/assets/buds_air7_*.png`) into `res/drawable-nodpi/` and replacing `activity_main.xml` with a pure `#000000` OLED Samsung One UI + Sony-inspired companion layout (floating pair hero card with `L`/`CASE`/`R` bars, 3-node Noise Controls rail + 4-level ANC strength, Equalizer dial launcher, side-by-side L/R Touch Sensor cards, and expandable open/closed charging case view). Non-Air7 elements are omitted.
+`prune.py` applies `samsung_oled_ui.py`, bundling multi-density Lanczos-smoothed transparent realme Buds Air7 renders (`air7/assets/{nodpi,xhdpi,xxhdpi,xxxhdpi}/buds_air7_*.png`) into `res/drawable-{nodpi,xhdpi,xxhdpi,xxxhdpi}/` for sharp edges on every screen density. It disables the inherited Nothing OS dot-matrix font, dotted borders, and dotted switches globally via `ThemeRes.kt` and `themes.xml`, and replaces `activity_main.xml` with the clean pure `#000000` OLED 3-tab companion UI (`Sound` | `System` | `Status` bottom navigation bar, floating pair hero card with proportional `L`/`CASE`/`R` bars, 3-node Noise Controls rail + 4-level ANC strength bar, animated circular `EqDialView` rotary dial, L/R Touch Sensor cards, solid blue/green/red pill switches, open/closed charging case Status tab, and real `FindBudsSheet`/`FitTestSheet`/`DualDeviceActivity` launchers). Non-Air7 elements are omitted.
 
 ## Privacy and updates
 

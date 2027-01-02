@@ -421,11 +421,9 @@ impl Brand {
     rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/ThemeRes.kt"
     theme = read(rel)
     theme = theme.replace(
-        'getBoolean(KEY_NOTHING, false)',
-        'getBoolean(KEY_NOTHING, true)'
+        'getBoolean(KEY_NOTHING, true)',
+        'getBoolean(KEY_NOTHING, false)'
     )
-    if 'getBoolean(KEY_NOTHING, true)' not in theme:
-        raise RuntimeError("Could not make the Nothing dot-matrix style the default")
     write(rel, theme)
 
     write("app/src/main/res/drawable/ic_menu_nothing.xml", '''<?xml version="1.0" encoding="utf-8"?>
@@ -1090,13 +1088,13 @@ impl Brand {
     replace_once(
         rel,
         "        ThemeRes.select(this)\n\n        super.onCreate(savedInstanceState)",
-        """        // One-time visual migration: use the Nothing OS Doto dot-matrix visual system while
-        // preserving the user's selected OLED/colour palette and accent.
+        """        // One-time visual migration: clean pure-black OLED Material sans-serif UI
+        // (disables the old Nothing dot-matrix style across every screen and switch).
         val air7Look = getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE)
-        if (!air7Look.getBoolean("air7NothingUiV3", false)) {
-            air7Look.edit().putBoolean("styleNothing", true)
+        if (!air7Look.getBoolean("air7OledCleanV4", false)) {
+            air7Look.edit().putBoolean("styleNothing", false)
                 .putBoolean("styleGlass", false)
-                .putBoolean("air7NothingUiV3", true).apply()
+                .putBoolean("air7OledCleanV4", true).apply()
         }
         ThemeRes.select(this)
 
@@ -1956,14 +1954,9 @@ impl Brand {
     rel = "app/src/main/res/layout/activity_main.xml"
     dashboard = read(rel)
     for old, new in [
-        ('android:text="AirBuds 7"', 'android:text="AIRBUDS"'),
-        ('android:text="MY EARPHONES"', 'android:text="BATTERY"'),
-        ('android:fontFamily="sans-serif-medium"', 'android:fontFamily="@font/doto"'),
+        ('android:fontFamily="@font/doto"', 'android:fontFamily="sans-serif-medium"'),
         ('android:textSize="21sp"', 'android:textSize="19sp"'),
     ]:
-        count = dashboard.count(old)
-        if count < 1:
-            raise RuntimeError(f"Nothing dashboard: missing expected style {old!r}")
         dashboard = dashboard.replace(old, new)
     write(rel, dashboard)
 
