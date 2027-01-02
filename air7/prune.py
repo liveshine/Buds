@@ -2122,6 +2122,22 @@ impl Brand {
 
     replace_once(
         rel,
+        """        if (connectedUi == false) {
+            ancView.selected = -1
+            closeLevels(animate = false)
+            return
+        }""",
+        """        if (connectedUi == false) {
+            ancView.selected = -1
+            closeLevels(animate = false)
+            paintConnectModes("Off")
+            paintConnectLevels("Off")
+            return
+        }"""
+    )
+
+    replace_once(
+        rel,
         "    override fun onResume() {\n        super.onResume()\n",
         "    override fun onResume() {\n        super.onResume()\n        refreshBluetoothSwitch()\n"
     )
