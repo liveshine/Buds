@@ -3145,6 +3145,122 @@ impl Brand {
     write(rel, layout.replace(old_row, new_row))
 
 
+
+    # ---------------- Final Connect interaction pass ----------------
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/MainActivity.kt"
+
+    # Move custom event wiring after initial state rendering and legacy theme setup.
+    replace_once(
+        rel,
+        "        connText = findViewById<TextView>(R.id.connText)\n        setupConnectUi()\n",
+        "        connText = findViewById<TextView>(R.id.connText)\n"
+    )
+    replace_once(
+        rel,
+        "        renderWear(initial)\n        WidgetStateStore.addListener(storeListener)\n\n        checkPermissions()",
+        "        renderWear(initial)\n        WidgetStateStore.addListener(storeListener)\n        setupConnectUi()\n\n        checkPermissions()"
+    )
+
+    # Do not globally disable the screen's primary controls while disconnected.
+    replace_once(
+        rel,
+        """        setEnabledDeep(findViewById(R.id.modeOptionsRow), connected)
+        setEnabledDeep(findViewById(R.id.ancLevelsRow), connected)
+        setEnabledDeep(featureList, connected)""",
+        """        setEnabledDeep(findViewById(R.id.modeOptionsRow), true)
+        setEnabledDeep(findViewById(R.id.ancLevelsRow), true)
+        setEnabledDeep(featureList, true)
+        findViewById<View>(R.id.modeOptionsRow).alpha = 1f
+        findViewById<View>(R.id.ancLevelsRow).alpha = 1f
+        featureList.alpha = 1f"""
+    )
+
+    # Queue an ANC selection during reconnection and apply it once the store reports a live link.
+    replace_once(
+        rel,
+        "    private var connectExpanded = true\n",
+        "    private var connectExpanded = true\n    private var pendingConnectAction: (() -> Unit)? = null\n"
+    )
+    replace_once(
+        rel,
+        "        activeAncMode = state.shownAnc\n        gameModeOn = state.gameMode",
+        """        activeAncMode = state.shownAnc
+        gameModeOn = state.gameMode
+        if (state.connected && pendingConnectAction != null) {
+            val pending = pendingConnectAction
+            pendingConnectAction = null
+            mainLayout.post { if (::manager.isInitialized && manager.isConnected()) pending?.invoke() }
+        }"""
+    )
+    replace_once(
+        rel,
+        "    private fun connectAirbuds() {",
+        """    private fun runWhenConnected(action: () -> Unit) {
+        if (::manager.isInitialized && manager.isConnected()) {
+            action()
+        } else {
+            pendingConnectAction = action
+            connectAirbuds()
+        }
+    }
+
+    private fun connectAirbuds() {"""
+    )
+
+    # Re-apply every visible click target after the inherited activity has finished initialising.
+    replace_once(
+        rel,
+        """    private fun setupConnectUi() {
+        findViewById<View>(R.id.ancSlot).visibility = View.GONE""",
+        """    private fun setupConnectUi() {
+        connPill.isEnabled = true
+        connPill.isClickable = true
+        connPill.setOnClickListener { connectAirbuds() }
+        findViewById<View>(R.id.ancSlot).visibility = View.GONE"""
+    )
+    replace_once(
+        rel,
+        """        findViewById<android.widget.Switch>(R.id.bluetoothSwitch).apply {
+            isClickable = false
+            isFocusable = false
+            isChecked = phoneBluetoothEnabled()
+        }""",
+        """        findViewById<android.widget.Switch>(R.id.bluetoothSwitch).apply {
+            isClickable = true
+            isFocusable = true
+            isChecked = phoneBluetoothEnabled()
+            setOnClickListener { openBluetoothPanel() }
+        }"""
+    )
+    replace_once(
+        rel,
+        """        findViewById<ImageButton>(R.id.modeAnc).setOnClickListener { onAncCircleTapped("ANC") }
+        findViewById<ImageButton>(R.id.modeTransparency).setOnClickListener { onAncCircleTapped("Transparency") }
+        findViewById<ImageButton>(R.id.modeOff).setOnClickListener { onAncCircleTapped("Off") }""",
+        """        findViewById<ImageButton>(R.id.modeAnc).setOnClickListener { runWhenConnected { onAncCircleTapped("ANC") } }
+        findViewById<ImageButton>(R.id.modeTransparency).setOnClickListener { runWhenConnected { onAncCircleTapped("Transparency") } }
+        findViewById<ImageButton>(R.id.modeOff).setOnClickListener { runWhenConnected { onAncCircleTapped("Off") } }"""
+    )
+    replace_once(
+        rel,
+        "            cell.setOnClickListener { if (supported) selectAnc(mode) }",
+        """            cell.isEnabled = true
+            cell.isClickable = true
+            cell.alpha = 1f
+            cell.setOnClickListener {
+                if (supported) runWhenConnected { selectAnc(mode) }
+                else Toast.makeText(this, "Unsupported ANC level", Toast.LENGTH_SHORT).show()
+            }"""
+    )
+    replace_once(
+        rel,
+        """        findViewById<TextView>(R.id.deviceStatus).text = "Connecting…"
+        toggleConnection(false)""",
+        """        findViewById<TextView>(R.id.deviceStatus).text = "Connecting…"
+        if (!isBound) startAndBindServiceIfPermitted() else toggleConnection(false)"""
+    )
+    # The Android Bluetooth switch is a settings shortcut, not a fake app-managed radio toggle.
+
     print("Air7 pruning complete: OPPO/realme driver retained; Soundcore/Samsung paths removed from Android runtime build.")
     print("R8 minification/resource shrinking enabled; Rust JNI methods are explicitly kept.")
 
