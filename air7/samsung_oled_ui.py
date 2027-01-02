@@ -158,23 +158,36 @@ def _write_drawables(root: Path) -> None:
 </ripple>
 """)
 
-    # Clean solid pill toggle switch drawables (matches website exactly — ZERO dots!)
+    # Clean solid pill toggle switch drawables (matches Samsung/Sony reference & website 100%)
     _write(root, f"{d}/air7_switch_thumb.xml", """<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <solid android:color="#FFFFFF" />
-    <size android:width="24dp" android:height="24dp" />
-    <stroke android:width="2dp" android:color="#00000000" />
-</shape>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:left="4dp" android:right="4dp" android:top="4dp" android:bottom="4dp">
+        <shape android:shape="oval">
+            <solid android:color="#FFFFFF" />
+            <size android:width="22dp" android:height="22dp" />
+        </shape>
+    </item>
+</layer-list>
 """)
     for suffix, color in (("blue", "#2D82FF"), ("green", "#07B552"), ("red", "#D93025")):
         _write(root, f"{d}/air7_switch_track_{suffix}.xml", f"""<?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_checked="true">
-        <shape android:shape="rectangle">
-            <solid android:color="{color}" />
-            <corners android:radius="999dp" />
-            <size android:width="52dp" android:height="30dp" />
-        </shape>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="{color}" />
+                    <corners android:radius="999dp" />
+                    <size android:width="52dp" android:height="30dp" />
+                </shape>
+            </item>
+            <item android:left="11dp" android:top="10dp" android:bottom="10dp" android:right="39dp">
+                <shape android:shape="rectangle">
+                    <solid android:color="#E6FFFFFF" />
+                    <corners android:radius="1dp" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
     <item>
         <shape android:shape="rectangle">
@@ -186,14 +199,14 @@ def _write_drawables(root: Path) -> None:
 </selector>
 """)
 
-    # Crisp vector icons (clean smooth strokes, never dot-matrix)
+    # Crisp vector icons (1:1 match to Samsung One UI Noise Controls + Sony OLED headers)
     icons = {
         "ic_air7_more_vert": '<path android:fillColor="#FFFFFFFF" android:pathData="M12,8a2,2 0 1,0 0,-4a2,2 0 0,0 0,4zM12,14a2,2 0 1,0 0,-4a2,2 0 0,0 0,4zM12,20a2,2 0 1,0 0,-4a2,2 0 0,0 0,4z"/>',
         "ic_air7_power": '<path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M12,3v8M6.6,6.6a8,8 0 1,0 10.8,0"/>',
-        "ic_air7_waveform": '<path android:strokeColor="#FF8E8E93" android:strokeWidth="1.9" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M4,12v0M8,7v10M12,4v16M16,8v8M20,11v2"/>',
-        "ic_air7_node_anc": '<path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:fillColor="#00000000" android:pathData="M12,3a9,9 0 1,0 0,18a9,9 0 0,0 0,-18z"/><path android:fillColor="#FFFFFFFF" android:pathData="M12,9.5a2.5,2.5 0 1,0 0,5a2.5,2.5 0 0,0 0,-5z"/>',
-        "ic_air7_node_off": '<path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:fillColor="#00000000" android:pathData="M12,3a9,9 0 1,0 0,18a9,9 0 0,0 0,-18z"/>',
-        "ic_air7_node_ambient": '<path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M12,8a4,4 0 1,0 0,8a4,4 0 0,0 0,-8zM12,2.5v2M12,19.5v2M2.5,12h2M19.5,12h2M5.3,5.3l1.4,1.4M17.3,17.3l1.4,1.4M18.7,5.3l-1.4,1.4M6.7,17.3l-1.4,1.4"/>',
+        "ic_air7_waveform": '<path android:strokeColor="#FF8E8E93" android:strokeWidth="1.9" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M4,10.5v3M8,7v10M12,4v16M16,7v10M20,10.5v3"/>',
+        "ic_air7_node_anc": '<path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:fillColor="#00000000" android:pathData="M12,3.2a8.8,8.8 0 1,0 0,17.6a8.8,8.8 0 0,0 0,-17.6z"/><path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:fillColor="#00000000" android:pathData="M12,8.5a3.5,3.5 0 1,0 0,7a3.5,3.5 0 0,0 0,-7z"/>',
+        "ic_air7_node_off": '<path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:fillColor="#00000000" android:pathData="M12,4a8,8 0 1,0 0,16a8,8 0 0,0 0,-16z"/><path android:fillColor="#FFFFFFFF" android:pathData="M12,9.8a2.2,2.2 0 1,0 0,4.4a2.2,2.2 0 0,0 0,-4.4z"/>',
+        "ic_air7_node_ambient": '<path android:fillColor="#FFFFFFFF" android:pathData="M12,2.5a1.15,1.15 0 1,0 0,2.3a1.15,1.15 0 0,0 0,-2.3zM17.2,4.1a1.15,1.15 0 1,0 0,2.3a1.15,1.15 0 0,0 0,-2.3zM20.3,8.5a1.15,1.15 0 1,0 0,2.3a1.15,1.15 0 0,0 0,-2.3zM20.3,13.6a1.15,1.15 0 1,0 0,2.3a1.15,1.15 0 0,0 0,-2.3zM17.2,17.8a1.15,1.15 0 1,0 0,2.3a1.15,1.15 0 0,0 0,-2.3zM12,19.2a1.15,1.15 0 1,0 0,2.3a1.15,1.15 0 0,0 0,-2.3zM6.8,17.8a1.15,1.15 0 1,0 0,2.3a1.15,1.15 0 0,0 0,-2.3zM3.7,13.6a1.15,1.15 0 1,0 0,2.3a1.15,1.15 0 0,0 0,-2.3zM3.7,8.5a1.15,1.15 0 1,0 0,2.3a1.15,1.15 0 0,0 0,-2.3zM6.8,4.1a1.15,1.15 0 1,0 0,2.3a1.15,1.15 0 0,0 0,-2.3zM12,7.2a1.0,1.0 0 1,0 0,2.0a1.0,1.0 0 0,0 0,-2.0zM15.4,9.2a1.0,1.0 0 1,0 0,2.0a1.0,1.0 0 0,0 0,-2.0zM15.4,12.8a1.0,1.0 0 1,0 0,2.0a1.0,1.0 0 0,0 0,-2.0zM12,14.8a1.0,1.0 0 1,0 0,2.0a1.0,1.0 0 0,0 0,-2.0zM8.6,12.8a1.0,1.0 0 1,0 0,2.0a1.0,1.0 0 0,0 0,-2.0zM8.6,9.2a1.0,1.0 0 1,0 0,2.0a1.0,1.0 0 0,0 0,-2.0z"/>',
         "ic_air7_wind": '<path android:strokeColor="#FF8E8E93" android:strokeWidth="1.7" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M3,8h11a2.5,2.5 0 1,0 -2.5,-2.5M3,12h15a2.5,2.5 0 1,1 -2.5,2.5M3,16h8a2,2 0 1,1 -2,2"/>',
         "ic_air7_sparkles": '<path android:strokeColor="#FF8E8E93" android:strokeWidth="1.7" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M12,3l1.8,5.2L19,10l-5.2,1.8L12,17l-1.8,-5.2L5,10l5.2,-1.8zM19,17l0.8,2.2L22,20l-2.2,0.8L19,23l-0.8,-2.2L16,20l2.2,-0.8z"/>',
         "ic_air7_volume": '<path android:strokeColor="#FF8E8E93" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M11,5L6,9H3v6h3l5,4V5zM15.5,8.5a5,5 0 0,1 0,7M18.5,5.5a9,9 0 0,1 0,13"/>',
@@ -1862,7 +1875,62 @@ def _write_activity_main_xml(root: Path) -> None:
 
 
 def _patch_theme_res(root: Path) -> None:
-    """Disable Nothing dot-matrix style globally across ALL screens, fonts, switches & icons."""
+    """Unify OLED palette, dialogs, bottom sheets, cards, switches & segments globally."""
+    # 1. Disable Material You wallpaper / auto-light overrides and lock OLED palette tokens
+    pal_rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/Palette.kt"
+    _replace_once(
+        root,
+        pal_rel,
+        "    val container get() = if (glass) (if (glassLight) 0x80FFFFFF.toInt() else GLASS_FILL) else blend(blend(card, text, if (!isLight && luminance(card) < 0.005) 0.09f else 0f), accent, if (isLight) 0.05f else 0.08f)",
+        "    val container get() = if (glass) (if (glassLight) 0x80FFFFFF.toInt() else GLASS_FILL) else if (id == PaletteStore.OLED) 0xFF161618.toInt() else blend(blend(card, text, if (!isLight && luminance(card) < 0.005) 0.09f else 0f), accent, if (isLight) 0.05f else 0.08f)",
+    )
+    _replace_once(
+        root,
+        pal_rel,
+        "    val tonal get() = if (glass) withAlpha(accent, 0.4f) else blend(container, accent, if (isLight) 0.18f else 0.28f)",
+        "    val tonal get() = if (glass) withAlpha(accent, 0.4f) else if (id == PaletteStore.OLED) 0xFF242428.toInt() else blend(container, accent, if (isLight) 0.18f else 0.28f)",
+    )
+    _replace_once(
+        root,
+        pal_rel,
+        "    fun wallpaper(c: Context) = wallpaperSupported() && prefs(c).getBoolean(KEY_WALLPAPER, false)",
+        "    fun wallpaper(c: Context) = false",
+    )
+    _replace_once(
+        root,
+        pal_rel,
+        "        p.edit().putString(KEY_ACTIVE, OLED).putBoolean(KEY_AUTO, true).putBoolean(KEY_WALLPAPER, true).apply()",
+        "        p.edit().putString(KEY_ACTIVE, OLED).putBoolean(KEY_AUTO, false).putBoolean(KEY_WALLPAPER, false).apply()",
+    )
+
+    # 2. Update Theme.App.OLED tokens in themes.xml and strip @font/doto globally
+    themes_rel = "app/src/main/res/values/themes.xml"
+    _replace_once(
+        root,
+        themes_rel,
+        """    <style name="Theme.App.OLED" parent="Theme.App.Base">
+        <item name="appColorBg">#000000</item>
+        <item name="appColorCard">#000000</item>
+        <item name="appColorAccent">#D71920</item>
+        <item name="appColorTextPrimary">#FFFFFF</item>
+        <item name="appColorTextSecondary">#9B9B9B</item>
+        <item name="appColorOutline">#2E2E30</item>
+    </style>""",
+        """    <style name="Theme.App.OLED" parent="Theme.App.Base">
+        <item name="appColorBg">#000000</item>
+        <item name="appColorCard">#161618</item>
+        <item name="appColorAccent">#2D82FF</item>
+        <item name="appColorTextPrimary">#FFFFFF</item>
+        <item name="appColorTextSecondary">#8E8E93</item>
+        <item name="appColorOutline">#232327</item>
+    </style>""",
+    )
+    themes_p = root / themes_rel
+    themes_s = themes_p.read_text(encoding="utf-8")
+    if "@font/doto" in themes_s:
+        themes_p.write_text(themes_s.replace("@font/doto", "sans-serif-medium"), encoding="utf-8")
+
+    # 3. Disable Nothing/Glass in ThemeRes.kt + style cards, dialogs, sheets, and selection fills
     rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/ThemeRes.kt"
     p = root / rel
     s = p.read_text(encoding="utf-8")
@@ -1881,16 +1949,287 @@ def _patch_theme_res(root: Path) -> None:
         "    fun glass(context: Context) = material(context) &&",
         "    fun glass(context: Context) = false &&",
     )
-    # Also ensure ThemeOverlay.App.Nothing cannot apply @font/doto anywhere
-    themes_rel = "app/src/main/res/values/themes.xml"
-    themes_p = root / themes_rel
-    themes_s = themes_p.read_text(encoding="utf-8")
-    if "@font/doto" in themes_s:
-        themes_p.write_text(themes_s.replace("@font/doto", "sans-serif-medium"), encoding="utf-8")
+    _replace_once(
+        root,
+        rel,
+        """                paint.color = Palette.withAlpha(p.tonal, shown)
+                canvas.drawRoundRect(box, r, r, paint)""",
+        """                val selR = dp(context, 14f).toFloat()
+                val selFill = if (p.id == PaletteStore.OLED) 0xFF242428.toInt() else p.tonal
+                paint.color = Palette.withAlpha(selFill, shown)
+                canvas.drawRoundRect(box, selR, selR, paint)""",
+    )
+    _replace_once(
+        root,
+        rel,
+        """        else -> Segments(context)""",
+        """        else -> card(context, 22f)""",
+    )
+    _replace_once(
+        root,
+        rel,
+        """        // Material: a tonal surface, no outline.
+        return shape(context, if (fill == null || fill == p.card) p.container else fill, null, radiusDp).apply {""",
+        """        // Pure OLED card with subtle hairline border matching MainActivity cards 1:1.
+        return shape(context, if (fill == null || fill == p.card) p.container else fill, p.outline, radiusDp, 1f).apply {""",
+    )
+    _replace_once(
+        root,
+        rel,
+        """            else -> card(context, 28f)
+        }
+    }
+
+    fun sheet(context: Context): Drawable = card(context, if (material(context)) 28f else 20f, topOnly = true, base = palette(context).background)""",
+        """            else -> shape(context, p.container, 0xFF28282E.toInt(), 24f, 1f)
+        }
+    }
+
+    fun sheet(context: Context): Drawable {
+        val p = palette(context)
+        return card(context, 24f, fill = p.container, topOnly = true, base = p.background)
+    }""",
+    )
+    _replace_once(
+        root,
+        rel,
+        """    fun quietPill(context: Context, radiusDp: Float): Drawable {
+        val p = palette(context)
+        return when {
+            nothing(context) -> DotArt.Box(context, p.card, dotEdge(p), radiusDp)
+            p.glass -> GlassDrawable(context, FULL, flat = true)
+            else -> shape(context, p.tonal, null, FULL)
+        }
+    }""",
+        """    fun quietPill(context: Context, radiusDp: Float): Drawable {
+        val p = palette(context)
+        return when {
+            nothing(context) -> DotArt.Box(context, p.card, dotEdge(p), radiusDp)
+            p.glass -> GlassDrawable(context, FULL, flat = true)
+            else -> shape(context, p.tonal, 0xFF323239.toInt(), FULL, 1f)
+        }
+    }""",
+    )
+
+    # 4. Unify BottomSheetDialog CTA pills (crisp white primary pill + #242428 outlined secondary pill)
+    bsd_rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/BottomSheetDialog.kt"
+    _replace_once(
+        root,
+        bsd_rel,
+        """            setTextColor(if (main) ThemeRes.onFill(activity) else primary)
+            background = if (main) ThemeRes.pill(activity, ThemeRes.palette(activity).accent, 18f) else ThemeRes.quietPill(activity, 18f)""",
+        """            val oled = ThemeRes.palette(activity).id == PaletteStore.OLED
+            setTextColor(if (main) (if (oled) 0xFF0A0A0A.toInt() else ThemeRes.onFill(activity)) else primary)
+            background = if (main) ThemeRes.pill(activity, if (oled) 0xFFFFFFFF.toInt() else ThemeRes.palette(activity).accent, 999f) else ThemeRes.quietPill(activity, 999f)""",
+    )
+
+    # 5. Unify SettingRowFactory switches (solid Sony/Samsung pill switch everywhere!), dividers & headings
+    srf_rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/SettingRowFactory.kt"
+    _replace_once(
+        root,
+        srf_rel,
+        """    private fun styleMaterial(context: Context, sw: Switch) = sw.apply {
+        val p = ThemeRes.palette(context)
+        val dp = { v: Float -> ThemeRes.dp(context, v) }
+        val checkedState = intArrayOf(android.R.attr.state_checked)
+        // Glass: a pale accent is darkened for the track, or the white thumb vanishes on it.
+        val onTrack = if (p.glass && Palette.luminance(p.accent) > 0.45) Palette.blend(p.accent, android.graphics.Color.BLACK, 0.35f) else p.accent
+        trackDrawable = android.graphics.drawable.StateListDrawable().apply {
+            setEnterFadeDuration(160); setExitFadeDuration(160)
+            // Glass: a tinted track and a white thumb that keeps its size, as the system's own glass switch.
+            addState(checkedState, ThemeRes.shape(context, onTrack, null, ThemeRes.FULL).apply { setSize(dp(52f), dp(32f)) })
+            addState(intArrayOf(), (if (p.glass) ThemeRes.shape(context, if (p.glassLight) 0x3314152B else 0x4D0A0A28, p.outline, ThemeRes.FULL, 1f)
+                else ThemeRes.shape(context, p.container, p.textSecondary, ThemeRes.FULL, 2f)).apply { setSize(dp(52f), dp(32f)) })
+        }
+        // A plain disc with no padding: Switch shifts a thumb outward by its padding (an inset
+        // drawable's knob passed the track's end). The box is half the track wide, as Switch makes
+        // itself twice the thumb's width; the disc's centre is 16dp from the track end it sits at.
+        // One thumb for both states, drawn from where the Switch's own animation has put its box: the disc glides
+        // from 16dp to 36dp, grows and changes colour on the way (so a toggle animates, not snaps).
+        val off = if (p.glass) android.graphics.Color.WHITE else p.textSecondary
+        val on = if (p.glass) android.graphics.Color.WHITE else p.onAccent
+        val offR = if (p.glass) 13f else 8f
+        val onR = if (p.glass) 13f else 12f
+        thumbDrawable = object : android.graphics.drawable.Drawable() {
+            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            private val shade = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            private var waiting = false
+            private var stretch = 0f
+            private var anim: android.animation.ValueAnimator? = null
+            override fun isStateful() = true
+            override fun onStateChange(state: IntArray): Boolean {
+                val wait = android.R.attr.state_activated in state
+                if (wait == waiting) return false
+                waiting = wait
+                anim?.cancel()
+                anim = android.animation.ValueAnimator.ofFloat(stretch, if (wait) dp(8f).toFloat() else 0f).apply {
+                    duration = Motion.STANDARD_MS
+                    interpolator = Motion.STANDARD
+                    addUpdateListener { stretch = it.animatedValue as Float; invalidateSelf() }
+                    start()
+                }
+                return true
+            }
+            override fun draw(c: android.graphics.Canvas) {
+                val host = callback as? View
+                val pad = host?.paddingLeft ?: 0
+                // From the left edge; right to left, "on" is the left side.
+                val at = ((bounds.left - pad) / dp(26f).toFloat()).coerceIn(0f, 1f)
+                val t = if (host?.layoutDirection == View.LAYOUT_DIRECTION_RTL) 1f - at else at
+                val cx = pad + dp(16f) + at * dp(20f)
+                val cy = bounds.exactCenterY()
+                val r = dp(offR + (onR - offR) * t).toFloat()
+                if (p.glass) {
+                    shade.shader = android.graphics.RadialGradient(cx, cy + dp(1.5f), r + dp(5f),
+                        intArrayOf(0x4D000000, 0x4D000000, 0), floatArrayOf(0f, r / (r + dp(5f)), 1f), android.graphics.Shader.TileMode.CLAMP)
+                    c.drawCircle(cx, cy + dp(1.5f), r + dp(5f), shade)
+                }
+                paint.color = androidx.core.graphics.ColorUtils.blendARGB(off, on, t)
+                c.drawRoundRect(cx - r - stretch * at, cy - r, cx + r + stretch * (1f - at), cy + r, r, r, paint)
+            }
+            override fun getIntrinsicWidth() = dp(26f)
+            override fun getIntrinsicHeight() = dp(32f)
+            override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+            override fun setColorFilter(cf: android.graphics.ColorFilter?) { paint.colorFilter = cf }
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+        }
+        thumbTintList = null
+        trackTintList = null
+        switchMinWidth = dp(52f)
+    }""",
+        """    private fun styleMaterial(context: Context, sw: Switch) = sw.apply {
+        val dp = { v: Float -> ThemeRes.dp(context, v) }
+        showText = false
+        splitTrack = false
+        trackDrawable = context.getDrawable(R.drawable.air7_switch_track_blue)
+        thumbDrawable = context.getDrawable(R.drawable.air7_switch_thumb)
+        thumbTintList = null
+        trackTintList = null
+        switchMinWidth = dp(52f)
+    }""",
+    )
+    _replace_once(
+        root,
+        srf_rel,
+        """        if (ThemeRes.material(context)) {
+            // Material style: no line. A 2dp gap between the row tiles ([ThemeRes.Segments]).
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ThemeRes.dp(context, 2f))
+            tag = GAP_TAG
+            return@apply
+        }""",
+        """        if (ThemeRes.material(context)) {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ThemeRes.dp(context, 1f).coerceAtLeast(1))
+                .apply { marginStart = ThemeRes.dp(context, 18f); marginEnd = marginStart }
+            setBackgroundColor(0xFF232327.toInt())
+            return@apply
+        }""",
+    )
+    _replace_once(
+        root,
+        srf_rel,
+        """        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (ThemeRes.glass(context)) 32f else if (ThemeRes.material(context)) 30f else 26f)""",
+        """        setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)""",
+    )
+    _replace_once(
+        root,
+        srf_rel,
+        """        val material = ThemeRes.material(context)
+        setTextColor(ThemeRes.color(context, if (material) R.attr.appColorAccent else R.attr.appColorTextSecondary))
+        if (material) typeface = ThemeRes.medium(context)
+        textSize = 14f""",
+        """        setTextColor(0xFF8E8E93.toInt())
+        typeface = ThemeRes.medium(context)
+        textSize = 13.5f""",
+    )
+
+    # 6. Unify AncSegmentedView textOnly segmented control (Left | Right tabs in GestureActivity & EqActivity)
+    seg_rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/AncSegmentedView.kt"
+    _replace_once(
+        root,
+        seg_rel,
+        """        val n = labels.size
+        val gap = dp(4f)
+        val segW = (width - gap * (n - 1)) / n
+        val idle = Palette.blend(p.container, p.text, 0.08f)
+        val textOnly = icons.isEmpty()
+        fitLabels(if (textOnly) segW - dp(12f) else segW)
+        for (i in 0 until n) {
+            val fill = fillMixes[i].coerceIn(0f, 1f)
+            val color = colorMixes[i].coerceIn(0f, 1f)
+            val left = i * (segW + gap)
+            val cx = left + segW / 2
+            val h = if (textOnly) height.toFloat() else dp(52f)
+            val radius: Float
+            if (textOnly) {
+                box.set(left, 0f, left + segW, h)
+                radius = dp(12f) + (h / 2 - dp(12f)) * fill
+            } else {
+                val half = minOf(dp(26f) + dp(6f) * fill, segW / 2)
+                box.set(cx - half, 0f, cx + half, h)
+                radius = dp(26f) - dp(10f) * fill
+            }
+            trackPaint.color = Palette.blend(idle, if (textOnly) p.tonal else p.accent, fill)
+            canvas.drawRoundRect(box, radius, radius, trackPaint)""",
+        """        val n = labels.size
+        val textOnly = icons.isEmpty()
+        if (textOnly) {
+            val pad = dp(4f)
+            box.set(0f, 0f, width.toFloat(), height.toFloat())
+            trackPaint.color = 0xFF0D0D0F.toInt()
+            canvas.drawRoundRect(box, dp(14f), dp(14f), trackPaint)
+            strokePaint.style = Paint.Style.STROKE
+            strokePaint.strokeWidth = dp(1f)
+            strokePaint.color = 0xFF232327.toInt()
+            box.inset(dp(0.5f), dp(0.5f))
+            canvas.drawRoundRect(box, dp(14f), dp(14f), strokePaint)
+            val segW = (width - pad * 2) / n
+            fitLabels(segW - dp(12f))
+            for (i in 0 until n) {
+                val fill = fillMixes[i].coerceIn(0f, 1f)
+                val color = colorMixes[i].coerceIn(0f, 1f)
+                val left = pad + i * segW
+                val cx = left + segW / 2
+                box.set(left, pad, left + segW, height - pad)
+                trackPaint.color = Palette.withAlpha(0xFF2A2A2F.toInt(), fill)
+                if (fill > 0.01f) canvas.drawRoundRect(box, dp(10f), dp(10f), trackPaint)
+                if (i == pressIndex && pressLevel > 0f) {
+                    pressPaint.color = Palette.withAlpha(p.text, 0.12f * pressLevel)
+                    canvas.drawRoundRect(box, dp(10f), dp(10f), pressPaint)
+                }
+                textPaint.color = Palette.blend(0xFF8E8E93.toInt(), 0xFFFFFFFF.toInt(), color)
+                canvas.drawText(labels[i], cx, (height + capBounds.height()) / 2f, textPaint)
+            }
+            return
+        }
+        val gap = dp(4f)
+        val segW = (width - gap * (n - 1)) / n
+        val idle = Palette.blend(p.container, p.text, 0.08f)
+        fitLabels(segW)
+        for (i in 0 until n) {
+            val fill = fillMixes[i].coerceIn(0f, 1f)
+            val color = colorMixes[i].coerceIn(0f, 1f)
+            val left = i * (segW + gap)
+            val cx = left + segW / 2
+            val h = dp(52f)
+            val half = minOf(dp(26f) + dp(6f) * fill, segW / 2)
+            box.set(cx - half, 0f, cx + half, h)
+            val radius = dp(26f) - dp(10f) * fill
+            trackPaint.color = Palette.blend(idle, p.accent, fill)
+            canvas.drawRoundRect(box, radius, radius, trackPaint)""",
+    )
 
 
 def _patch_main_activity(root: Path) -> None:
     rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/MainActivity.kt"
+
+    # Keep Connected subtitle cleanly as "Connected · Active" (matching website & Samsung reference)
+    _replace_once(
+        root,
+        rel,
+        """            state.connected -> (listOf("Connected") + levels).joinToString(" · ")""",
+        """            state.connected -> "Connected · Active\"""",
+    )
 
     # Wire bottom navigation tabs, power button, EQ rotary dial, L/R Touch Sensor cards,
     # real Air7 feature switches, Find My Earbuds, Fit Test, Dual Device & Settings row.

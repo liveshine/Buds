@@ -1088,13 +1088,21 @@ impl Brand {
     replace_once(
         rel,
         "        ThemeRes.select(this)\n\n        super.onCreate(savedInstanceState)",
-        """        // One-time visual migration: clean pure-black OLED Material sans-serif UI
-        // (disables the old Nothing dot-matrix style across every screen and switch).
+        """        // One-time visual migration: clean pure-black OLED sans-serif UI
+        // (disables Nothing dot-matrix style AND Material You wallpaper blue overrides).
         val air7Look = getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE)
-        if (!air7Look.getBoolean("air7OledCleanV4", false)) {
-            air7Look.edit().putBoolean("styleNothing", false)
+        if (!air7Look.getBoolean("air7OledCleanV5", false)) {
+            air7Look.edit()
+                .putBoolean("styleNothing", false)
                 .putBoolean("styleGlass", false)
-                .putBoolean("air7OledCleanV4", true).apply()
+                .putString("paletteActive", PaletteStore.OLED)
+                .putBoolean("paletteAuto", false)
+                .putBoolean("paletteWallpaper", false)
+                .remove("paletteAccentLast")
+                .remove("paletteAccent_oled")
+                .putBoolean("air7OledCleanV5", true)
+                .apply()
+            ThemeRes.invalidate()
         }
         ThemeRes.select(this)
 
