@@ -3256,6 +3256,17 @@ impl Brand {
     )
     # The Android Bluetooth switch is a settings shortcut, not a fake app-managed radio toggle.
 
+
+    # Tapping an already connected device row disconnects; otherwise it starts/retries connection.
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/MainActivity.kt"
+    replace_once(
+        rel,
+        "        connPill.setOnClickListener { connectAirbuds() }",
+        """        connPill.setOnClickListener {
+            if (WidgetStateStore.read(this).connected) toggleConnection(true) else connectAirbuds()
+        }"""
+    )
+
     print("Air7 pruning complete: OPPO/realme driver retained; Soundcore/Samsung paths removed from Android runtime build.")
     print("R8 minification/resource shrinking enabled; Rust JNI methods are explicitly kept.")
 
