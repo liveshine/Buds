@@ -2056,6 +2056,811 @@ impl Brand {
         write(rel, content)
 
 
+
+    # ---------------- Single-screen Android Connect-style Airbuds UI ----------------
+    rel = "app/src/main/kotlin/com/spizganed/quickbuds/ui/MainActivity.kt"
+    main = read(rel)
+
+    # Existing installs migrate from the old dashboard to a system-adaptive Connect panel.
+    replace_once(
+        rel,
+        "        ThemeRes.select(this)\n\n        super.onCreate(savedInstanceState)",
+        """        val connectPrefs = getSharedPreferences(ThemeRes.PREFS_NAME, MODE_PRIVATE)
+        if (!connectPrefs.getBoolean("air7ConnectUiV1", false)) {
+            connectPrefs.edit()
+                .putBoolean("styleNothing", false)
+                .putBoolean("styleGlass", false)
+                .putBoolean("air7ConnectUiV1", true)
+                .apply()
+        }
+        // Light mode uses White; dark mode uses the existing dark preset (OLED by default).
+        PaletteStore.setAuto(this, true)
+        ThemeRes.select(this)
+
+        super.onCreate(savedInstanceState)"""
+    )
+
+    replace_once(
+        rel,
+        "        buildAnc()\n\n        tiles = findViewById<LinearLayout>(R.id.tiles)",
+        "        buildAnc()\n        setupConnectUi()\n\n        tiles = findViewById<LinearLayout>(R.id.tiles)"
+    )
+
+    # Battery summary is compact in the Connect card; detailed rings stay hidden until expanded.
+    replace_once(
+        rel,
+        """    private fun renderBattery(state: WidgetStateStore.State) {
+        statusView.setState(
+            state.leftBattery, state.caseBattery, state.rightBattery,
+            state.leftStatus, state.rightStatus,
+            state.chargingLeft, state.chargingCase, state.chargingRight
+        )
+    }""",
+        """    private fun renderBattery(state: WidgetStateStore.State) {
+        statusView.setState(
+            state.leftBattery, state.caseBattery, state.rightBattery,
+            state.leftStatus, state.rightStatus,
+            state.chargingLeft, state.chargingCase, state.chargingRight
+        )
+        val batteryParts = buildList {
+            if (state.leftBattery >= 0) add("L " + state.leftBattery + "%")
+            if (state.rightBattery >= 0) add("R " + state.rightBattery + "%")
+        }
+        val status = if (state.connected) "Connected" else "Not connected"
+        findViewById<TextView>(R.id.deviceStatus)?.text =
+            (listOf(status) + batteryParts).joinToString(" · ")
+    }"""
+    )
+
+    replace_once(
+        rel,
+        "        levelView.selected = level\n",
+        "        levelView.selected = level\n" +
+        "        paintConnectModes(mode)\n" +
+        "        paintConnectLevels(mode)\n"
+    )
+
+    replace_once(
+        rel,
+        "    override fun onResume() {\n        super.onResume()\n",
+        "    override fun onResume() {\n        super.onResume()\n        refreshBluetoothSwitch()\n"
+    )
+
+    replace_once(
+        rel,
+        "        if (AncModes.of(this) !== ancModes) { buildAnc(); renderAnc(activeAncMode) }",
+        "        if (AncModes.of(this) !== ancModes) { buildAnc(); configureConnectLevelButtons(); renderAnc(activeAncMode) }"
+    )
+
+    replace_once(
+        rel,
+        "        SettingRowFactory.noiseCard(ancRow)\n",
+        "        SettingRowFactory.noiseCard(ancRow)\n        applyConnectUiTheme()\n"
+    )
+
+    insert_at = "    private var levelsOpen = false"
+    if main.count(insert_at) != 1:
+        raise RuntimeError("Could not insert Connect UI helpers after buildAnc()")
+    connect_helpers = '''    private var connectExpanded = true
+    private var moreControlsExpanded = false
+
+    private fun setupConnectUi() {
+        findViewById<View>(R.id.ancSlot).visibility = View.GONE
+        findViewById<View>(R.id.statusSlot).visibility = View.GONE
+        findViewById<View>(R.id.moreControls).visibility = View.GONE
+
+        findViewById<View>(R.id.bluetoothCard).setOnClickListener { openBluetoothPanel() }
+        findViewById<android.widget.Switch>(R.id.bluetoothSwitch).apply {
+            isClickable = false
+            isFocusable = false
+            isChecked = phoneBluetoothEnabled()
+        }
+        findViewById<View>(R.id.bluetoothSettingsButton).setOnClickListener {
+            runCatching { startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) }
+        }
+
+        findViewById<View>(R.id.deviceExpand).setOnClickListener {
+            connectExpanded = !connectExpanded
+            findViewById<View>(R.id.connectContent).visibility =
+                if (connectExpanded) View.VISIBLE else View.GONE
+            findViewById<TextView>(R.id.deviceExpand).text = if (connectExpanded) "⌃" else "⌄"
+        }
+
+        findViewById<ImageButton>(R.id.modeAnc).setOnClickListener { onAncCircleTapped("ANC") }
+        findViewById<ImageButton>(R.id.modeTransparency).setOnClickListener { onAncCircleTapped("Transparency") }
+        findViewById<ImageButton>(R.id.modeOff).setOnClickListener { onAncCircleTapped("Off") }
+
+        findViewById<TextView>(R.id.btnMore).setOnClickListener {
+            moreControlsExpanded = !moreControlsExpanded
+            findViewById<View>(R.id.moreControls).visibility =
+                if (moreControlsExpanded) View.VISIBLE else View.GONE
+            findViewById<TextView>(R.id.btnMore).text = if (moreControlsExpanded) "Less  ˅" else "More  ›"
+        }
+
+        configureConnectLevelButtons()
+        refreshBluetoothSwitch()
+        applyConnectUiTheme()
+    }
+
+    private fun configureConnectLevelButtons() {
+        val options = listOf(
+            Triple("ANC-Light", R.id.levelLow, R.id.levelBarLow),
+            Triple("ANC-Medium", R.id.levelMid, R.id.levelBarMid),
+            Triple("ANC-Deep", R.id.levelHigh, R.id.levelBarHigh),
+            Triple(AncModes.SMART, R.id.levelAdaptive, R.id.levelBarAdaptive)
+        )
+        options.forEach { (mode, cellId, _) ->
+            val cell = findViewById<View>(cellId) ?: return@forEach
+            val supported = ancModes.supports(mode)
+            cell.visibility = if (supported) View.VISIBLE else View.GONE
+            cell.setOnClickListener { if (supported) selectAnc(mode) }
+        }
+    }
+
+    private fun paintConnectModes(mode: String) {
+        val p = ThemeRes.palette(this)
+        val active = when (mode) {
+            "Transparency" -> "transparency"
+            "Off" -> "off"
+            else -> "anc"
+        }
+        val selectedFill = if (p.isLight) android.graphics.Color.rgb(91, 91, 91)
+            else android.graphics.Color.rgb(238, 238, 238)
+        val idleFill = if (p.isLight) android.graphics.Color.rgb(231, 231, 231)
+            else android.graphics.Color.rgb(55, 55, 55)
+        val selectedIcon = if (p.isLight) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+        val idleIcon = if (p.isLight) android.graphics.Color.rgb(75, 75, 75)
+            else android.graphics.Color.rgb(205, 205, 205)
+        val modes = listOf(
+            Triple("anc", R.id.modeAnc, R.id.modeLabelAnc),
+            Triple("transparency", R.id.modeTransparency, R.id.modeLabelTransparency),
+            Triple("off", R.id.modeOff, R.id.modeLabelOff)
+        )
+        modes.forEach { (key, buttonId, labelId) ->
+            val selected = key == active
+            val button = findViewById<ImageButton>(buttonId)
+            button.background = ThemeRes.ripple(
+                this,
+                ThemeRes.card(this, 999f, if (selected) selectedFill else idleFill, true)
+            )
+            button.setColorFilter(if (selected) selectedIcon else idleIcon)
+            findViewById<TextView>(labelId).apply {
+                setTextColor(if (selected) p.text else p.textSecondary)
+                typeface = if (selected) ThemeRes.medium(this@MainActivity) else ThemeRes.regular(this@MainActivity)
+            }
+        }
+    }
+
+    private fun paintConnectLevels(mode: String) {
+        val p = ThemeRes.palette(this)
+        val activeBar = if (p.isLight) android.graphics.Color.rgb(93, 93, 93)
+            else android.graphics.Color.rgb(235, 235, 235)
+        val idleBar = if (p.isLight) android.graphics.Color.rgb(224, 224, 224)
+            else android.graphics.Color.rgb(63, 63, 63)
+        val options = listOf(
+            Triple("ANC-Light", R.id.levelBarLow, R.id.levelLabelLow),
+            Triple("ANC-Medium", R.id.levelBarMid, R.id.levelLabelMid),
+            Triple("ANC-Deep", R.id.levelBarHigh, R.id.levelLabelHigh),
+            Triple(AncModes.SMART, R.id.levelBarAdaptive, R.id.levelLabelAdaptive)
+        )
+        options.forEach { (target, barId, labelId) ->
+            val selected = mode == target
+            val bar = findViewById<View>(barId)
+            bar.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = ThemeRes.dp(this@MainActivity, 20f).toFloat()
+                setColor(if (selected) activeBar else idleBar)
+            }
+            findViewById<TextView>(labelId).apply {
+                setTextColor(if (selected) p.text else p.textSecondary)
+                typeface = if (selected) ThemeRes.medium(this@MainActivity) else ThemeRes.regular(this@MainActivity)
+            }
+        }
+    }
+
+    private fun phoneBluetoothEnabled(): Boolean = runCatching {
+        val adapter = getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter
+        adapter?.isEnabled == true
+    }.getOrDefault(false)
+
+    private fun refreshBluetoothSwitch() {
+        val enabled = phoneBluetoothEnabled()
+        findViewById<android.widget.Switch>(R.id.bluetoothSwitch)?.isChecked = enabled
+        findViewById<TextView>(R.id.bluetoothStateText)?.text = if (enabled) "On" else "Off"
+    }
+
+    private fun openBluetoothPanel() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                startActivity(Intent(android.provider.Settings.Panel.ACTION_BLUETOOTH))
+            } else {
+                startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+            }
+        } catch (_: Exception) {
+            runCatching { startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) }
+        }
+    }
+
+    private fun applyConnectUiTheme() {
+        val p = ThemeRes.palette(this)
+        findViewById<View>(R.id.bluetoothCard).background = ThemeRes.card(this, 25f, p.card, true)
+        batteryCard.background = ThemeRes.card(this, 25f, p.card, true)
+        connPill.background = ThemeRes.ripple(this, android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        ancRow.background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+        findViewById<View>(R.id.connectDivider).setBackgroundColor(p.outline)
+        findViewById<TextView>(R.id.connectTitle).setTextColor(p.text)
+        findViewById<TextView>(R.id.bluetoothLabel).setTextColor(p.text)
+        findViewById<TextView>(R.id.bluetoothStateText).setTextColor(p.textSecondary)
+        findViewById<TextView>(R.id.deviceStatus).setTextColor(p.textSecondary)
+        findViewById<TextView>(R.id.ancTitle).setTextColor(p.text)
+        findViewById<TextView>(R.id.bluetoothSettingsButton).setTextColor(p.text)
+        findViewById<TextView>(R.id.deviceExpand).setTextColor(p.textSecondary)
+        findViewById<TextView>(R.id.btnMore).setTextColor(p.textSecondary)
+        findViewById<ImageView>(R.id.deviceIcon).setColorFilter(p.text)
+        findViewById<android.widget.Switch>(R.id.bluetoothSwitch).apply {
+            val tints = ThemeRes.switchTints(this@MainActivity)
+            thumbTintList = tints.first
+            trackTintList = tints.second
+        }
+        findViewById<View>(R.id.moreControls).background = ThemeRes.card(this, 20f, p.card, true)
+        findViewById<View>(R.id.featureList).background = ThemeRes.card(this, 20f, p.card, true)
+        paintConnectModes(activeAncMode)
+        paintConnectLevels(activeAncMode)
+        refreshBluetoothSwitch()
+    }
+
+'''
+    main = main.replace(insert_at, connect_helpers + insert_at)
+    write(rel, main)
+
+    # The final screen is one Connect panel: Bluetooth, Airbuds battery/connection, ANC and
+    # a More expansion for secondary Air7 features. No previous dashboard or Settings UI.
+    write("app/src/main/res/layout/activity_main.xml", '''<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mainLayout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="?attr/appColorBg"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp">
+
+    <com.spizganed.quickbuds.ui.FadingScrollView
+        android:id="@+id/mainScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/tiles"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingBottom="20dp">
+
+            <TextView
+                android:id="@+id/connectTitle"
+                android:layout_width="match_parent"
+                android:layout_height="62dp"
+                android:gravity="center"
+                android:text="Connect"
+                android:textColor="?attr/appColorTextPrimary"
+                android:textSize="22sp"
+                android:fontFamily="sans-serif-medium" />
+
+            <LinearLayout
+                android:id="@+id/bluetoothCard"
+                android:layout_width="match_parent"
+                android:layout_height="68dp"
+                android:layout_marginTop="12dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="20dp"
+                android:paddingEnd="16dp"
+                android:clickable="true"
+                android:focusable="true">
+
+                <TextView
+                    android:id="@+id/bluetoothLabel"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Bluetooth"
+                    android:textColor="?attr/appColorTextPrimary"
+                    android:textSize="17sp"
+                    android:fontFamily="sans-serif-medium" />
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="30dp"
+                    android:layout_marginEnd="18dp"
+                    android:background="?attr/appColorOutline" />
+
+                <TextView
+                    android:id="@+id/bluetoothStateText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:text="On"
+                    android:textColor="?attr/appColorTextSecondary"
+                    android:textSize="12sp" />
+
+                <Switch
+                    android:id="@+id/bluetoothSwitch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clickable="false"
+                    android:focusable="false" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/batteryCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp"
+                android:paddingTop="14dp"
+                android:paddingBottom="16dp">
+
+                <LinearLayout
+                    android:id="@+id/connPill"
+                    android:layout_width="match_parent"
+                    android:layout_height="68dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:id="@+id/deviceIcon"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_marginEnd="18dp"
+                        android:src="@drawable/ic_bud_left"
+                        android:contentDescription="@null" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/deviceNameText"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/default_device_name"
+                            android:textColor="?attr/appColorTextPrimary"
+                            android:textSize="17sp"
+                            android:fontFamily="sans-serif-medium"
+                            android:singleLine="true"
+                            android:ellipsize="end" />
+
+                        <TextView
+                            android:id="@+id/deviceStatus"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Not connected"
+                            android:textColor="?attr/appColorTextSecondary"
+                            android:textSize="13sp"
+                            android:singleLine="true"
+                            android:ellipsize="end" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/deviceExpand"
+                        android:layout_width="40dp"
+                        android:layout_height="48dp"
+                        android:gravity="center"
+                        android:text="⌃"
+                        android:textColor="?attr/appColorTextSecondary"
+                        android:textSize="24sp"
+                        android:clickable="true"
+                        android:focusable="true" />
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/connDot"
+                    android:layout_width="1dp"
+                    android:layout_height="1dp"
+                    android:visibility="gone"
+                    android:contentDescription="@null" />
+
+                <TextView
+                    android:id="@+id/connText"
+                    android:layout_width="1dp"
+                    android:layout_height="1dp"
+                    android:visibility="gone" />
+
+                <FrameLayout
+                    android:id="@+id/statusSlot"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/connectContent"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <View
+                        android:id="@+id/connectDivider"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginBottom="16dp" />
+
+                    <LinearLayout
+                        android:id="@+id/ancRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="38dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/ancTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Noise Cancellation"
+                                android:textColor="?attr/appColorTextPrimary"
+                                android:textSize="16sp"
+                                android:fontFamily="sans-serif-medium" />
+
+                            <TextView
+                                android:id="@+id/btnMore"
+                                android:layout_width="wrap_content"
+                                android:layout_height="match_parent"
+                                android:gravity="center"
+                                android:text="More  ›"
+                                android:textColor="?attr/appColorTextSecondary"
+                                android:textSize="14sp"
+                                android:clickable="true"
+                                android:focusable="true" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="horizontal"
+                            android:gravity="center">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:orientation="vertical">
+
+                                <ImageButton
+                                    android:id="@+id/modeAnc"
+                                    android:layout_width="66dp"
+                                    android:layout_height="66dp"
+                                    android:padding="19dp"
+                                    android:background="@drawable/connect_mode_idle"
+                                    android:src="@drawable/ic_mode_anc_medium"
+                                    android:scaleType="fitCenter"
+                                    android:contentDescription="Noise cancellation" />
+
+                                <TextView
+                                    android:id="@+id/modeLabelAnc"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="9dp"
+                                    android:gravity="center"
+                                    android:text="Noise Cancellation"
+                                    android:textColor="?attr/appColorTextPrimary"
+                                    android:textSize="12sp"
+                                    android:fontFamily="sans-serif-medium" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:orientation="vertical">
+
+                                <ImageButton
+                                    android:id="@+id/modeTransparency"
+                                    android:layout_width="66dp"
+                                    android:layout_height="66dp"
+                                    android:padding="19dp"
+                                    android:background="@drawable/connect_mode_idle"
+                                    android:src="@drawable/ic_mode_transparency"
+                                    android:scaleType="fitCenter"
+                                    android:contentDescription="Transparency" />
+
+                                <TextView
+                                    android:id="@+id/modeLabelTransparency"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="9dp"
+                                    android:gravity="center"
+                                    android:text="Transparency"
+                                    android:textColor="?attr/appColorTextSecondary"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:orientation="vertical">
+
+                                <ImageButton
+                                    android:id="@+id/modeOff"
+                                    android:layout_width="66dp"
+                                    android:layout_height="66dp"
+                                    android:padding="19dp"
+                                    android:background="@drawable/connect_mode_idle"
+                                    android:src="@drawable/ic_mode_off"
+                                    android:scaleType="fitCenter"
+                                    android:contentDescription="Off" />
+
+                                <TextView
+                                    android:id="@+id/modeLabelOff"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="9dp"
+                                    android:gravity="center"
+                                    android:text="Off"
+                                    android:textColor="?attr/appColorTextSecondary"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/ancLevelsRow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="32dp"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:id="@+id/levelLow"
+                                android:layout_width="0dp"
+                                android:layout_height="56dp"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:orientation="vertical">
+
+                                <View
+                                    android:id="@+id/levelBarLow"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="7dp"
+                                    android:layout_marginHorizontal="4dp"
+                                    android:background="@drawable/connect_level_idle" />
+                                <TextView
+                                    android:id="@+id/levelLabelLow"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="7dp"
+                                    android:gravity="center"
+                                    android:text="Low"
+                                    android:textColor="?attr/appColorTextSecondary"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/levelMid"
+                                android:layout_width="0dp"
+                                android:layout_height="56dp"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:orientation="vertical">
+
+                                <View
+                                    android:id="@+id/levelBarMid"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="7dp"
+                                    android:layout_marginHorizontal="4dp"
+                                    android:background="@drawable/connect_level_idle" />
+                                <TextView
+                                    android:id="@+id/levelLabelMid"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="7dp"
+                                    android:gravity="center"
+                                    android:text="Mid"
+                                    android:textColor="?attr/appColorTextSecondary"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/levelHigh"
+                                android:layout_width="0dp"
+                                android:layout_height="56dp"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:orientation="vertical">
+
+                                <View
+                                    android:id="@+id/levelBarHigh"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="7dp"
+                                    android:layout_marginHorizontal="4dp"
+                                    android:background="@drawable/connect_level_idle" />
+                                <TextView
+                                    android:id="@+id/levelLabelHigh"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="7dp"
+                                    android:gravity="center"
+                                    android:text="High"
+                                    android:textColor="?attr/appColorTextSecondary"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/levelAdaptive"
+                                android:layout_width="0dp"
+                                android:layout_height="56dp"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:orientation="vertical">
+
+                                <View
+                                    android:id="@+id/levelBarAdaptive"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="7dp"
+                                    android:layout_marginHorizontal="4dp"
+                                    android:background="@drawable/connect_level_idle" />
+                                <TextView
+                                    android:id="@+id/levelLabelAdaptive"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="7dp"
+                                    android:gravity="center"
+                                    android:text="Adaptive"
+                                    android:textColor="?attr/appColorTextSecondary"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <FrameLayout
+                            android:id="@+id/ancSlot"
+                            android:layout_width="1dp"
+                            android:layout_height="1dp"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/moreControls"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:orientation="vertical"
+                        android:padding="12dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="More controls"
+                            android:textColor="?attr/appColorTextSecondary"
+                            android:textSize="12sp"
+                            android:fontFamily="sans-serif-medium" />
+
+                        <LinearLayout
+                            android:id="@+id/spatialCard"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="vertical"
+                            android:padding="8dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Spatial audio"
+                                    android:textColor="?attr/appColorTextPrimary"
+                                    android:textSize="15sp"
+                                    android:fontFamily="sans-serif-medium" />
+
+                                <TextView
+                                    android:id="@+id/spatialStatus"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Off"
+                                    android:textColor="?attr/appColorTextSecondary"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="42dp"
+                                android:layout_marginTop="8dp"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/spatialModeOn"
+                                    android:layout_width="0dp"
+                                    android:layout_height="match_parent"
+                                    android:layout_weight="1"
+                                    android:gravity="center"
+                                    android:text="On"
+                                    android:textColor="?attr/appColorTextPrimary"
+                                    android:textSize="12sp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/spatialModeOff"
+                                    android:layout_width="0dp"
+                                    android:layout_height="match_parent"
+                                    android:layout_weight="1"
+                                    android:layout_marginStart="8dp"
+                                    android:gravity="center"
+                                    android:text="Off"
+                                    android:textColor="?attr/appColorTextPrimary"
+                                    android:textSize="12sp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/featureList"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="vertical" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </com.spizganed.quickbuds.ui.FadingScrollView>
+
+    <TextView
+        android:id="@+id/bluetoothSettingsButton"
+        android:layout_width="match_parent"
+        android:layout_height="54dp"
+        android:gravity="center"
+        android:text="Bluetooth settings"
+        android:textColor="?attr/appColorTextPrimary"
+        android:textSize="15sp"
+        android:fontFamily="sans-serif-medium"
+        android:clickable="true"
+        android:focusable="true" />
+
+    <!-- Compatibility views for the original service hooks; no old dashboard controls are visible. -->
+    <ImageButton android:id="@+id/btnModel" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
+    <ImageButton android:id="@+id/btnSettings" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
+    <ImageButton android:id="@+id/btnDevTools" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
+    <FrameLayout
+        android:id="@+id/updateCard"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:visibility="gone">
+        <TextView android:id="@+id/updateVersion" android:layout_width="1dp" android:layout_height="1dp" />
+        <TextView android:id="@+id/updateNow" android:layout_width="1dp" android:layout_height="1dp" />
+        <TextView android:id="@+id/updateLater" android:layout_width="1dp" android:layout_height="1dp" />
+    </FrameLayout>
+</LinearLayout>
+''')
+
+
     print("Air7 pruning complete: OPPO/realme driver retained; Soundcore/Samsung paths removed from Android runtime build.")
     print("R8 minification/resource shrinking enabled; Rust JNI methods are explicitly kept.")
 
