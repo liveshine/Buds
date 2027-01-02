@@ -1,0 +1,126 @@
+name: Build AirBuds 7 Control
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: airbuds7-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Build independent AirBuds 7 APK
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Set app version
+        shell: bash
+        run: |
+          VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          echo "AIRBUDS_VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "AirBuds 7 version: ${VERSION_NAME}"
+
+      - name: Install the Buds-only persistent CI debug signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          base64 --decode .github/keys/airbuds7-ci-debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey >/dev/null
+          echo "Independent AirBuds 7 CI signing key installed."
+
+      - name: Fetch pinned QuickBuds source and prepare the Air7-only app
+        shell: bash
+        run: |
+          set -euo pipefail
+          QB="$RUNNER_TEMP/QuickBuds"
+          mkdir -p "$QB"
+          git -C "$QB" init
+          git -C "$QB" remote add origin https://github.com/spizganed/QuickBuds.git
+          git -C "$QB" fetch --depth=1 origin 55cf5122086af59b6edc53b8bb29be1e088d6a5e
+          git -C "$QB" checkout --detach FETCH_HEAD
+          python3 "$GITHUB_WORKSPACE/air7/prepare.py" "$QB"
+          python3 "$GITHUB_WORKSPACE/air7/prune.py" "$QB"
+
+      - name: Build the Air7 OPPO/realme Bluetooth engine for Android ARM
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+          cargo install cargo-ndk --version "^3" --locked
+          cd "$RUNNER_TEMP/QuickBuds/core-jni"
+          cargo ndk -t arm64-v8a -t armeabi-v7a \
+            -o ../app/src/main/jniLibs build --release
+          test -s ../app/src/main/jniLibs/arm64-v8a/libbuds_core_jni.so
+          test -s ../app/src/main/jniLibs/armeabi-v7a/libbuds_core_jni.so
+
+      - name: Run Android lint
+        working-directory: ${{ runner.temp }}/QuickBuds
+        run: ./gradlew :app:lintDebug --no-daemon
+
+      - name: Build architecture-specific installable APKs
+        working-directory: ${{ runner.temp }}/QuickBuds
+        run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Package APK and modified source
+        shell: bash
+        run: |
+          set -euo pipefail
+          QB="$RUNNER_TEMP/QuickBuds"
+          VERSION="$AIRBUDS_VERSION_NAME"
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp "$QB/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk" \
+            "$GITHUB_WORKSPACE/out/AirBuds7-$VERSION-arm64-v8a.apk"
+          cp "$QB/app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk" \
+            "$GITHUB_WORKSPACE/out/AirBuds7-$VERSION-armeabi-v7a.apk"
+          test -s "$GITHUB_WORKSPACE/out/AirBuds7-$VERSION-arm64-v8a.apk"
+          test -s "$GITHUB_WORKSPACE/out/AirBuds7-$VERSION-armeabi-v7a.apk"
+          cd "$GITHUB_WORKSPACE/out"
+          sha256sum *.apk > SHA256SUMS
+          ARM64_SHA256="$(sha256sum "AirBuds7-$VERSION-arm64-v8a.apk" | awk '{print $1}')"
+          ARMV7_SHA256="$(sha256sum "AirBuds7-$VERSION-armeabi-v7a.apk" | awk '{print $1}')"
+          {
+            echo "AirBuds 7 Control $VERSION"
+            echo
+            echo "Dedicated realme Buds Air7 companion app."
+            echo "Install the APK matching your device architecture."
+            echo
+            echo "SHA256_ARM64=$ARM64_SHA256"
+            echo "SHA256_ARMV7=$ARMV7_SHA256"
+          } > release-notes.md
+          ls -lh
+
+      - name: Publish a Buds-only release for in-app updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$AIRBUDS_VERSION_NAME"
+          gh release create "airbuds7-v$VERSION" \
+            "out/AirBuds7-$VERSION-arm64-v8a.apk" \
+            "out/AirBuds7-$VERSION-armeabi-v7a.apk" \
+            "out/SHA256SUMS" \
+            --title "AirBuds 7 Control $VERSION" \
+            --notes-file out/release-notes.md \
+            --latest
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: airbuds7-${{ env.AIRBUDS_VERSION_NAME }}
+          path: out/*
+          retention-days: 30
