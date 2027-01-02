@@ -2299,8 +2299,9 @@ impl Brand {
 
     private fun applyConnectUiTheme() {
         val p = ThemeRes.palette(this)
-        findViewById<View>(R.id.bluetoothCard).background = ThemeRes.card(this, 25f, p.card, true)
-        batteryCard.background = ThemeRes.card(this, 25f, p.card, true)
+        val connectCardFill = if (p.isLight) p.card else android.graphics.Color.rgb(30, 30, 32)
+        findViewById<View>(R.id.bluetoothCard).background = ThemeRes.card(this, 25f, connectCardFill, true)
+        batteryCard.background = ThemeRes.card(this, 25f, connectCardFill, true)
         connPill.background = ThemeRes.ripple(this, android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         ancRow.background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
         findViewById<View>(R.id.connectDivider).setBackgroundColor(p.outline)
@@ -2314,12 +2315,16 @@ impl Brand {
         findViewById<TextView>(R.id.btnMore).setTextColor(p.textSecondary)
         findViewById<ImageView>(R.id.deviceIcon).setColorFilter(p.text)
         findViewById<android.widget.Switch>(R.id.bluetoothSwitch).apply {
-            val tints = ThemeRes.switchTints(this@MainActivity)
-            thumbTintList = tints.first
-            trackTintList = tints.second
+            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+            val thumbChecked = if (p.isLight) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+            val thumbOff = if (p.isLight) android.graphics.Color.WHITE else android.graphics.Color.LTGRAY
+            val trackChecked = if (p.isLight) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+            val trackOff = if (p.isLight) android.graphics.Color.LTGRAY else android.graphics.Color.DKGRAY
+            thumbTintList = android.content.res.ColorStateList(states, intArrayOf(thumbChecked, thumbOff))
+            trackTintList = android.content.res.ColorStateList(states, intArrayOf(trackChecked, trackOff))
         }
-        findViewById<View>(R.id.moreControls).background = ThemeRes.card(this, 20f, p.card, true)
-        findViewById<View>(R.id.featureList).background = ThemeRes.card(this, 20f, p.card, true)
+        findViewById<View>(R.id.moreControls).background = ThemeRes.card(this, 20f, connectCardFill, true)
+        findViewById<View>(R.id.featureList).background = ThemeRes.card(this, 20f, connectCardFill, true)
         paintConnectModes(activeAncMode)
         paintConnectLevels(activeAncMode)
         refreshBluetoothSwitch()
