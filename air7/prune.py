@@ -2082,8 +2082,8 @@ impl Brand {
 
     replace_once(
         rel,
-        "        tiles = findViewById<LinearLayout>(R.id.tiles)",
-        "        setupConnectUi()\n\n        tiles = findViewById<LinearLayout>(R.id.tiles)"
+        "        connText = findViewById<TextView>(R.id.connText)\n",
+        "        connText = findViewById<TextView>(R.id.connText)\n        setupConnectUi()\n"
     )
 
     # Battery summary is compact in the Connect card; detailed rings stay hidden until expanded.
