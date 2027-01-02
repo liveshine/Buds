@@ -2286,15 +2286,7 @@ impl Brand {
     }
 
     private fun openBluetoothPanel() {
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= 29) {
-                startActivity(Intent(android.provider.Settings.Panel.ACTION_BLUETOOTH))
-            } else {
-                startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
-            }
-        } catch (_: Exception) {
-            runCatching { startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) }
-        }
+        runCatching { startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) }
     }
 
     private fun applyConnectUiTheme() {
@@ -2869,6 +2861,31 @@ impl Brand {
     <ImageButton android:id="@+id/btnModel" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
     <ImageButton android:id="@+id/btnSettings" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
     <ImageButton android:id="@+id/btnDevTools" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
+    <TextView android:id="@+id/btnEqualizer" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
+    <TextView android:id="@+id/btnControls" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
+    <TextView android:id="@+id/btnNoiseControl" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/controlsPanel"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:visibility="gone">
+        <TextView
+            android:id="@+id/btnControlsBack"
+            android:layout_width="1dp"
+            android:layout_height="1dp" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/noiseSheet"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:visibility="gone">
+        <View android:id="@+id/noiseScrim" android:layout_width="1dp" android:layout_height="1dp" />
+        <TextView android:id="@+id/btnNoiseClose" android:layout_width="1dp" android:layout_height="1dp" />
+        <TextView android:id="@+id/btnAdvancedNoise" android:layout_width="1dp" android:layout_height="1dp" />
+    </FrameLayout>
+
     <FrameLayout
         android:id="@+id/updateCard"
         android:layout_width="1dp"
