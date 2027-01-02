@@ -3152,11 +3152,6 @@ impl Brand {
     # Move custom event wiring after initial state rendering and legacy theme setup.
     replace_once(
         rel,
-        "        connText = findViewById<TextView>(R.id.connText)\n        setupConnectUi()\n",
-        "        connText = findViewById<TextView>(R.id.connText)\n"
-    )
-    replace_once(
-        rel,
         "        renderWear(initial)\n        WidgetStateStore.addListener(storeListener)\n\n        checkPermissions()",
         "        renderWear(initial)\n        WidgetStateStore.addListener(storeListener)\n        setupConnectUi()\n\n        checkPermissions()"
     )
