@@ -2565,7 +2565,7 @@ impl Brand {
                                     android:layout_width="66dp"
                                     android:layout_height="66dp"
                                     android:padding="19dp"
-                                    android:background="@drawable/connect_mode_idle"
+                                    android:background="@android:color/transparent"
                                     android:src="@drawable/ic_mode_anc_medium"
                                     android:scaleType="fitCenter"
                                     android:contentDescription="Noise cancellation" />
@@ -2594,7 +2594,7 @@ impl Brand {
                                     android:layout_width="66dp"
                                     android:layout_height="66dp"
                                     android:padding="19dp"
-                                    android:background="@drawable/connect_mode_idle"
+                                    android:background="@android:color/transparent"
                                     android:src="@drawable/ic_mode_transparency"
                                     android:scaleType="fitCenter"
                                     android:contentDescription="Transparency" />
@@ -2622,7 +2622,7 @@ impl Brand {
                                     android:layout_width="66dp"
                                     android:layout_height="66dp"
                                     android:padding="19dp"
-                                    android:background="@drawable/connect_mode_idle"
+                                    android:background="@android:color/transparent"
                                     android:src="@drawable/ic_mode_off"
                                     android:scaleType="fitCenter"
                                     android:contentDescription="Off" />
@@ -2659,7 +2659,7 @@ impl Brand {
                                     android:layout_width="match_parent"
                                     android:layout_height="7dp"
                                     android:layout_marginHorizontal="4dp"
-                                    android:background="@drawable/connect_level_idle" />
+                                    android:background="@android:color/transparent" />
                                 <TextView
                                     android:id="@+id/levelLabelLow"
                                     android:layout_width="match_parent"
@@ -2684,7 +2684,7 @@ impl Brand {
                                     android:layout_width="match_parent"
                                     android:layout_height="7dp"
                                     android:layout_marginHorizontal="4dp"
-                                    android:background="@drawable/connect_level_idle" />
+                                    android:background="@android:color/transparent" />
                                 <TextView
                                     android:id="@+id/levelLabelMid"
                                     android:layout_width="match_parent"
@@ -2709,7 +2709,7 @@ impl Brand {
                                     android:layout_width="match_parent"
                                     android:layout_height="7dp"
                                     android:layout_marginHorizontal="4dp"
-                                    android:background="@drawable/connect_level_idle" />
+                                    android:background="@android:color/transparent" />
                                 <TextView
                                     android:id="@+id/levelLabelHigh"
                                     android:layout_width="match_parent"
@@ -2734,7 +2734,7 @@ impl Brand {
                                     android:layout_width="match_parent"
                                     android:layout_height="7dp"
                                     android:layout_marginHorizontal="4dp"
-                                    android:background="@drawable/connect_level_idle" />
+                                    android:background="@android:color/transparent" />
                                 <TextView
                                     android:id="@+id/levelLabelAdaptive"
                                     android:layout_width="match_parent"
